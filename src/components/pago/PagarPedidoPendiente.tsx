@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { CampoTexto } from '@/components/common/CampoTexto';
+import { FormularioTarjeta, tarjetaVacia, tarjetaValida } from '@/components/pago/FormularioTarjeta';
 import type { NombreColor } from '@/constants/colors';
 import { ESPACIO, TIPOGRAFIA } from '@/constants/theme';
 import { useTema } from '@/hooks/useTema';
@@ -14,19 +15,19 @@ interface PropiedadesPagarPedidoPendiente {
   alTerminar: () => void;
 }
 
-// Reintenta el pago de un pedido que sigue "pendiente de pago" (por ejemplo,
-// si Yape lo rechazó). Usa el mismo método con el que se hizo el pedido.
+// Reintenta el pago de un pedido pendiente con el mismo método con que se hizo
 export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: PropiedadesPagarPedidoPendiente) {
   const { colores } = useTema();
   const styles = crearEstilos(colores);
   const [celular, setCelular] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [tarjeta, setTarjeta] = useState(tarjetaVacia);
   const [pagando, setPagando] = useState(false);
 
   const esYape = metodoPago === 'yape';
   const celularValido = /^\d{9}$/.test(celular);
   const codigoValido = /^\d{6}$/.test(codigo);
-  const puedePagar = !esYape || (celularValido && codigoValido);
+  const puedePagar = esYape ? celularValido && codigoValido : tarjetaValida(tarjeta);
 
   async function pagar() {
     setPagando(true);
@@ -34,7 +35,7 @@ export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: Propied
       if (esYape) {
         await servicioMercadoPago.pagarConYape(numero, celular, codigo);
       } else {
-        await servicioMercadoPago.pagarConTarjeta(numero);
+        await servicioMercadoPago.pagarConTarjeta(numero, tarjeta);
       }
       alTerminar();
     } catch (error) {
@@ -68,7 +69,9 @@ export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: Propied
             error={codigo && !codigoValido ? 'El código tiene 6 dígitos.' : undefined}
           />
         </>
-      ) : null}
+      ) : (
+        <FormularioTarjeta tarjeta={tarjeta} alCambiar={setTarjeta} />
+      )}
       <BotonPrimario texto="PAGAR AHORA" onPress={pagar} deshabilitado={!puedePagar} cargando={pagando} />
     </View>
   );

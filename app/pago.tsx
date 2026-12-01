@@ -8,6 +8,7 @@ import { CampoTexto } from '@/components/common/CampoTexto';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
 import { ResumenCarrito } from '@/components/cart/ResumenCarrito';
+import { FormularioTarjeta, tarjetaVacia, tarjetaValida } from '@/components/pago/FormularioTarjeta';
 import type { NombreColor } from '@/constants/colors';
 import { useTema } from '@/hooks/useTema';
 import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
@@ -30,8 +31,7 @@ export default function PantallaPago() {
   const { datosPago, reiniciarCheckout, error: errorCheckout, validando, reintentarValidacion } = useCheckout();
   const { preferencias } = useConfiguracion();
 
-  // Preseleccionada desde Perfil → Métodos de pago.
-  // Solo se preselecciona si el método está en la lista de métodos de pago.
+  // Se preselecciona el método preferido del perfil si sigue en la lista
   const preferido = preferencias.metodoPagoPreferido;
   const [metodoPago, setMetodoPago] = useState<MetodoPago | null>(
     metodosPago.some((opcion) => opcion.metodo === preferido) ? preferido : null,
@@ -39,12 +39,16 @@ export default function PantallaPago() {
   const [pagando, setPagando] = useState(false);
   const [celularYape, setCelularYape] = useState('');
   const [codigoYape, setCodigoYape] = useState('');
+  const [tarjeta, setTarjeta] = useState(tarjetaVacia);
 
-  // Yape necesita el celular (9 dígitos) y el código de la app Yape (6 dígitos).
+  // Yape pide el celular de 9 dígitos y el código de 6 dígitos de la app Yape
   const pagoConYape = metodoPago === 'yape';
   const celularValido = /^\d{9}$/.test(celularYape);
   const codigoValido = /^\d{6}$/.test(codigoYape);
-  const puedePagar = metodoPago !== null && (!pagoConYape || (celularValido && codigoValido));
+  const puedePagar =
+    (metodoPago === 'yape' && celularValido && codigoValido) ||
+    (metodoPago === 'tarjeta' && tarjetaValida(tarjeta)) ||
+    metodoPago === 'contra_entrega';
 
   if (!datosPago) {
     return (
@@ -78,9 +82,8 @@ export default function PantallaPago() {
         totalEsperado: datosPago.resumen.total,
       });
       numeroCreado = numero;
-      // Con tarjeta se abre la página de pago de Mercado Pago.
       if (metodoPago === 'tarjeta') {
-        await servicioMercadoPago.pagarConTarjeta(numero);
+        await servicioMercadoPago.pagarConTarjeta(numero, tarjeta);
       }
       if (metodoPago === 'yape') {
         await servicioMercadoPago.pagarConYape(numero, celularYape, codigoYape);
@@ -135,6 +138,13 @@ export default function PantallaPago() {
             );
           })}
         </View>
+
+        {metodoPago === 'tarjeta' ? (
+          <View style={styles.seccion}>
+            <Text style={styles.tituloSeccion}>TARJETA</Text>
+            <FormularioTarjeta tarjeta={tarjeta} alCambiar={setTarjeta} />
+          </View>
+        ) : null}
 
         {pagoConYape ? (
           <View style={styles.seccion}>

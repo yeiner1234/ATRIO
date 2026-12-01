@@ -1,30 +1,19 @@
-// Crea el pago de un pedido en Mercado Pago.
-//
-// El monto SIEMPRE sale de la base (pedidos.total), nunca de la app.
-// · Tarjeta: crea una preferencia de Checkout Pro y devuelve la URL donde el
-//   cliente paga. Al terminar, Mercado Pago vuelve a la app (urlRetorno).
-// · Yape: recibe el token que la app obtuvo con el celular y el código de la
-//   app Yape, y crea el pago. La respuesta suele llegar aprobada o rechazada al
-//   instante, así que aquí mismo se confirma (o se marca fallido) el pago.
-//   Si llega "en proceso", el pago sigue pendiente y no se toca.
-// La tarjeta la confirma el webhook (webhook-mercadopago).
-//
-// Secretos: MP_ACCESS_TOKEN (tarjeta) y MP_ACCESS_TOKEN_YAPE (Yape).
-// En modo prueba Mercado Pago exige credenciales distintas para cada uno:
-// Checkout Pro solo cobra con un vendedor de prueba, y los pagos por API
-// (Yape) solo con las credenciales TEST- de la cuenta real. En producción
-// los dos secretos tendrían el mismo Access Token.
+// Cobra un pedido con tarjeta o Yape usando el token que creó la app
+// El monto siempre sale de pedidos.total y nunca de la app
+// El resultado se guarda al instante y si queda en proceso lo confirma el webhook
+// En modo prueba Mercado Pago pide un token distinto para cada método
+// En producción MP_ACCESS_TOKEN y MP_ACCESS_TOKEN_YAPE tienen el mismo valor
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CORS_HEADERS } from '../_shared/cors.ts';
 
-const MERCADO_PAGO = 'https://api.mercadopago.com';
-
 interface Solicitud {
   numero: string;
   metodo: 'tarjeta' | 'yape';
-  urlRetorno?: string;
-  tokenYape?: string;
+  token: string;
+  tipoTarjeta?: string;
+  emisor?: string;
+  dni?: string;
 }
 
 function respuesta(cuerpo: unknown, estado = 200) {
@@ -34,8 +23,8 @@ function respuesta(cuerpo: unknown, estado = 200) {
   });
 }
 
-async function llamarMercadoPago(ruta: string, cuerpo: unknown, idempotencia: string, token: string) {
-  const res = await fetch(`${MERCADO_PAGO}${ruta}`, {
+async function cobrarEnMercadoPago(cuerpo: unknown, idempotencia: string, token: string) {
+  const res = await fetch('https://api.mercadopago.com/v1/payments', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -49,10 +38,10 @@ async function llamarMercadoPago(ruta: string, cuerpo: unknown, idempotencia: st
   return datos;
 }
 
-// Guarda el resultado de un pago con Yape ya aprobado o ya rechazado. Usa la
-// clave de servicio porque el cliente no puede cambiar pagos ni estados.
-// Si la base falla, lanza el error: el cobro ya se hizo y hay que avisarlo.
-async function registrarPagoYape(pedido: { id: string; numero: string }, aprobado: boolean, idPago: string) {
+// Guarda el resultado de un pago aprobado o rechazado
+// Usa la clave de servicio porque el cliente no puede cambiar pagos ni estados
+// Si la base falla lanza el error porque el cobro ya se hizo
+async function registrarPago(pedido: { id: string; numero: string }, aprobado: boolean, idPago: string) {
   const servidor = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { error } = await servidor
     .from('pagos')
@@ -65,80 +54,62 @@ async function registrarPagoYape(pedido: { id: string; numero: string }, aprobad
       p_numero: pedido.numero,
       p_estado_nuevo: 'preparado',
     });
-    if (errorEstado) throw new Error(`El pago ${idPago} se aprobó, pero no se pudo confirmar el pedido ${pedido.numero}.`);
+    if (errorEstado) {
+      // Si el webhook ya confirmó el pedido no es un error
+      const { data: actual } = await servidor.from('pedidos').select('estado').eq('id', pedido.id).single();
+      if (actual?.estado !== 'preparado') {
+        throw new Error(`El pago ${idPago} se aprobó, pero no se pudo confirmar el pedido ${pedido.numero}.`);
+      }
+    }
   }
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
 
-  const { numero, metodo, urlRetorno, tokenYape } = (await req.json()) as Solicitud;
+  const { numero, metodo, token, tipoTarjeta, emisor, dni } = (await req.json()) as Solicitud;
+  if (metodo !== 'tarjeta' && metodo !== 'yape') return respuesta({ error: 'Método de pago inválido.' }, 400);
 
-  // Se lee el pedido con la sesión del cliente: las reglas de la base (RLS)
-  // solo le dejan ver los suyos.
+  // Se lee el pedido con la sesión del cliente y RLS solo le deja ver los suyos
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization')! } },
   });
   const { data: usuario } = await supabase.auth.getUser();
   const { data: pedido } = await supabase
     .from('pedidos')
-    .select('id, numero, total, estado, creado_en')
+    .select('id, numero, total, estado')
     .eq('numero', numero)
     .maybeSingle();
   if (!usuario.user || !pedido) return respuesta({ error: 'El pedido no existe.' }, 404);
 
-  // Solo se cobra un pedido que todavía espera su pago (no uno pagado o cancelado).
+  // Solo se cobra un pedido que todavía espera su pago
   if (pedido.estado !== 'pendiente_pago') return respuesta({ error: 'Este pedido ya no se puede pagar.' }, 409);
 
-  const urlWebhook = `${Deno.env.get('SUPABASE_URL')}/functions/v1/webhook-mercadopago`;
-
+  const esYape = metodo === 'yape';
   try {
-    if (metodo === 'tarjeta') {
-      const preferencia = await llamarMercadoPago(
-        '/checkout/preferences',
-        {
-          items: [{ title: `Pedido ${pedido.numero}`, quantity: 1, unit_price: pedido.total, currency_id: 'PEN' }],
-          external_reference: pedido.numero,
-          notification_url: urlWebhook,
-          back_urls: { success: urlRetorno, failure: urlRetorno, pending: urlRetorno },
-          auto_return: 'approved',
-          // La página de pago vence a los 30 minutos de creado el pedido, igual
-          // que el tiempo límite (cancelar_pedidos_sin_pagar).
-          expires: true,
-          expiration_date_to: new Date(Date.parse(pedido.creado_en) + 30 * 60 * 1000).toISOString(),
-        },
-        `preferencia-${pedido.numero}`,
-        Deno.env.get('MP_ACCESS_TOKEN')!,
-      );
-      return respuesta({ urlPago: preferencia.init_point });
+    const pago = await cobrarEnMercadoPago(
+      {
+        token,
+        payment_method_id: esYape ? 'yape' : tipoTarjeta,
+        issuer_id: emisor,
+        transaction_amount: pedido.total,
+        installments: 1,
+        description: `Pedido ${pedido.numero}`,
+        statement_descriptor: 'ATRIO',
+        external_reference: pedido.numero,
+        notification_url: `${Deno.env.get('SUPABASE_URL')}/functions/v1/webhook-mercadopago`,
+        payer: { email: usuario.user.email, identification: dni ? { type: 'DNI', number: dni } : undefined },
+      },
+      `${metodo}-${pedido.numero}-${token}`,
+      Deno.env.get(esYape ? 'MP_ACCESS_TOKEN_YAPE' : 'MP_ACCESS_TOKEN')!,
+    );
+    const aprobado = pago.status === 'approved';
+    const rechazado = pago.status === 'rejected' || pago.status === 'cancelled';
+    if (aprobado || rechazado) {
+      await registrarPago(pedido, aprobado, String(pago.id));
     }
-
-    if (metodo === 'yape') {
-      const pago = await llamarMercadoPago(
-        '/v1/payments',
-        {
-          token: tokenYape,
-          payment_method_id: 'yape',
-          transaction_amount: pedido.total,
-          installments: 1,
-          description: `Pedido ${pedido.numero}`,
-          external_reference: pedido.numero,
-          notification_url: urlWebhook,
-          payer: { email: usuario.user.email },
-        },
-        `yape-${pedido.numero}-${tokenYape}`,
-        Deno.env.get('MP_ACCESS_TOKEN_YAPE')!,
-      );
-      const aprobado = pago.status === 'approved';
-      const rechazado = pago.status === 'rejected' || pago.status === 'cancelled';
-      if (aprobado || rechazado) {
-        await registrarPagoYape(pedido, aprobado, String(pago.id));
-      }
-      // Ni aprobado ni rechazado = en proceso: el pedido sigue pendiente de pago.
-      return respuesta({ aprobado, enProceso: !aprobado && !rechazado });
-    }
-
-    return respuesta({ error: 'Método de pago inválido.' }, 400);
+    // Si no está aprobado ni rechazado está en proceso y el pedido sigue pendiente
+    return respuesta({ aprobado, enProceso: !aprobado && !rechazado });
   } catch (error) {
     return respuesta({ error: (error as Error).message }, 502);
   }

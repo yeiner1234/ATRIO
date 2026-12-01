@@ -8,8 +8,8 @@ import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
 import { useConfiguracion } from '@/hooks/useConfiguracion';
 import { metodosPago } from '@/data/metodosPago';
 
-// El cliente elige qué método aparece marcado al pagar.
-// No se guardan tarjetas: los datos de la tarjeta se escriben en Mercado Pago.
+// El cliente elige qué método aparece marcado al pagar
+// No se guardan tarjetas porque sus datos se piden al pagar
 export default function PantallaMetodosPago() {
   const { colores } = useTema();
   const styles = crearEstilos(colores);
