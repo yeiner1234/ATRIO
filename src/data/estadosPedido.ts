@@ -9,8 +9,8 @@ export const nombreEstadoPedido: Record<EstadoPedido, string> = {
   devuelto: 'Devuelto',
 };
 
-// A qué estados se puede pasar desde cada uno. Debe coincidir con la función
-// cambiar_estado_pedido de la base, que es la que hace cumplir la regla.
+// A qué estados se puede pasar desde cada uno
+// Debe coincidir con cambiar_estado_pedido de la base, que es la que aplica la regla
 export const siguientesEstados: Record<EstadoPedido, EstadoPedido[]> = {
   pendiente_pago: ['preparado', 'cancelado'],
   preparado: ['en_camino', 'cancelado'],

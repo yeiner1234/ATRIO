@@ -46,7 +46,7 @@ export default function PantallaPedidosAdmin() {
   const [estadoPago, setEstadoPago] = useState<EstadoPago | null>(null);
   const [periodo, setPeriodo] = useState<Periodo>('todo');
 
-  // Recarga al volver del detalle, por si se cambió el estado de un pedido.
+  // Recarga al volver del detalle por si cambió el estado de un pedido
   useFocusEffect(
     useCallback(() => {
       let cancelado = false;

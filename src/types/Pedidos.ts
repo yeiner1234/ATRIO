@@ -1,10 +1,10 @@
 import type { EstadoPedido } from './Admin';
 import type { DatosPago } from './Checkout';
 
-// Tarjeta y Yape se cobran con Mercado Pago; contra entrega, al recibir.
+// Tarjeta y Yape se cobran con Mercado Pago y contra entrega al recibir
 export type MetodoPago = 'tarjeta' | 'yape' | 'contra_entrega';
 
-// Mismos valores que el CHECK de la tabla pagos.
+// Mismos valores que el CHECK de la tabla pagos
 export type EstadoPago = 'pendiente' | 'pagado' | 'fallido' | 'por_reembolsar' | 'reembolsado';
 
 export interface Pedido extends DatosPago {
@@ -17,7 +17,16 @@ export interface Pedido extends DatosPago {
   estado: EstadoPedido;
 }
 
-// Una fila del seguimiento: a qué estado pasó el pedido y cuándo.
+// Lo que escribe el cliente para pagar con tarjeta
+export interface DatosTarjeta {
+  numero: string;
+  titular: string;
+  vencimiento: string;
+  cvv: string;
+  dni: string;
+}
+
+// Una fila del seguimiento con el estado al que pasó el pedido y cuándo
 export interface CambioEstado {
   estado: EstadoPedido;
   fecha: string;

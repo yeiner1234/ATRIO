@@ -16,11 +16,10 @@ interface PropiedadesAccionesReembolso {
   alTerminar: () => void;
 }
 
-// Botones del admin para un pago "por reembolsar". Cada uno pide confirmación.
-// · Tarjeta y Yape: "Reembolsar" devuelve el dinero por Mercado Pago.
-// · Tarjeta: "Devuelto en Mercado Pago", porque en modo prueba la tarjeta
-//   solo se puede devolver desde el panel de Mercado Pago.
-// · Contra entrega: el efectivo se devuelve en persona y luego se marca aquí.
+// Botones del admin para un pago por reembolsar y cada uno pide confirmación
+// Reembolsar devuelve el dinero de tarjeta o Yape por Mercado Pago
+// Devuelto en Mercado Pago marca un pago que se devolvió desde su panel
+// El efectivo de contra entrega se devuelve en persona y luego se marca aquí
 export function AccionesReembolso({ numero, metodoPago, total, alTerminar }: PropiedadesAccionesReembolso) {
   const { colores } = useTema();
   const styles = crearEstilos(colores);
