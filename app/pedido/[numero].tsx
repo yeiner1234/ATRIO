@@ -118,7 +118,7 @@ export default function PantallaDetallePedido() {
     }
   }
 
-  // El cliente puede cancelar mientras el pedido no haya salido.
+  // El cliente puede cancelar mientras el pedido no haya salido
   const clientePuedeCancelar =
     !esAdministrador && (pedido.estado === 'pendiente_pago' || pedido.estado === 'preparado');
 
@@ -129,7 +129,7 @@ export default function PantallaDetallePedido() {
     ]);
   }
 
-  // Solo los estados a los que se puede pasar desde el actual.
+  // Solo los estados a los que se puede pasar desde el actual
   const estadosPermitidos = siguientesEstados[pedido.estado];
 
   const fecha = formatearFecha(pedido.fecha);

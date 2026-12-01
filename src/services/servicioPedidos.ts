@@ -269,7 +269,7 @@ export const servicioPedidos = {
     return pedido;
   },
 
-  // Cambios de estado del pedido, del más antiguo al más reciente.
+  // Cambios de estado del pedido del más antiguo al más reciente
   async obtenerHistorial(numero: string): Promise<CambioEstado[]> {
     const { data, error } = await requerirSupabase()
       .from('historial_estados_pedido')
@@ -291,7 +291,7 @@ export const servicioPedidos = {
     return actualizado;
   },
 
-  // El admin confirma que ya devolvió el dinero a mano (efectivo o panel de Mercado Pago).
+  // El admin marca que ya devolvió el dinero a mano en efectivo o desde el panel de Mercado Pago
   async marcarReembolsado(numero: string): Promise<void> {
     const { error } = await requerirSupabase().rpc('marcar_pago_reembolsado', { p_numero: numero });
     if (error) throw new Error(error.message);

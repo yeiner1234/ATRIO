@@ -1,13 +1,7 @@
-// Devuelve el dinero de un pago "por_reembolsar" con la API de Mercado Pago.
-// Solo la puede usar un administrador. Al terminar, el pago queda "reembolsado".
-//
-// Funciona con Yape en modo prueba, y con tarjeta y Yape en producción.
-// En modo prueba Mercado Pago no permite devolver pagos con tarjeta por API
-// ("Unauthorized use of live credentials"): se devuelven desde su panel y el
-// admin usa "Devuelto en Mercado Pago" (marcar_pago_reembolsado).
-// El efectivo de contra entrega se devuelve en persona (también con esa función).
-//
-// Secretos: MP_ACCESS_TOKEN (tarjeta) y MP_ACCESS_TOKEN_YAPE (Yape).
+// Devuelve el dinero de un pago por reembolsar con la API de Mercado Pago
+// Solo la usa un administrador y al terminar el pago queda reembolsado
+// En modo prueba la tarjeta se devuelve desde el panel de Mercado Pago
+// El efectivo de contra entrega se devuelve en persona
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CORS_HEADERS } from '../_shared/cors.ts';
@@ -24,7 +18,7 @@ Deno.serve(async (req) => {
 
   const { numero } = (await req.json()) as { numero: string };
 
-  // Con la sesión de quien llama: solo sigue si es administrador.
+  // Con la sesión de quien llama sigue solo si es administrador
   const usuario = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization')! } },
   });
@@ -55,7 +49,7 @@ Deno.serve(async (req) => {
       'Content-Type': 'application/json',
       'X-Idempotency-Key': `reembolso-${pago.referencia_externa}`,
     },
-    body: '{}', // vacío = devolver el monto completo
+    body: '{}', // Vacío devuelve el monto completo
   });
   if (!res.ok) {
     console.error('Mercado Pago rechazó el reembolso', numero, await res.text());
