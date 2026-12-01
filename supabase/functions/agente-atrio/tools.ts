@@ -1,8 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
-// Umbral de stock bajo: mismo criterio simple que usa el panel admin del
-// cliente (src/utils/variantes.ts) — una variante con stock <= 5 se
-// considera "stock bajo".
+
 const UMBRAL_STOCK_BAJO = 5;
 const LIMITE_RESULTADOS_BUSQUEDA = 8;
 
@@ -11,7 +9,6 @@ export interface ContextoAgente {
   usuarioId: string | null;
   esAdmin: boolean;
 }
-
 interface ProductoTarjeta {
   id: string;
   nombre: string;
@@ -21,10 +18,6 @@ interface ProductoTarjeta {
   tallasDisponibles: string[];
 }
 
-// Todas las tools son consultas predefinidas de solo lectura: ningún
-// parámetro llega a SQL libre, y cada ejecutor vuelve a validar
-// autorización (usuarioId / esAdmin) aunque el tool ya se haya filtrado al
-// armar la lista que se manda a OpenAI — defensa en profundidad.
 type EjecutorTool = (args: Record<string, unknown>, ctx: ContextoAgente) => Promise<unknown>;
 
 function textoSeguro(valor: unknown): string | undefined {
@@ -83,7 +76,7 @@ const buscarProductos: EjecutorTool = async (args, ctx) => {
     const { data, error } = await consulta.limit(200);
     if (error) return { error: `No se pudo filtrar por talla/color: ${error.message}` };
 
-    let filas = (data ?? []) as { producto_id: string; colores: { nombre: string } | null }[];
+    let filas = (data ?? []) as unknown as { producto_id: string; colores: { nombre: string } | null }[];
     if (color) {
       const colorMin = color.toLowerCase();
       filas = filas.filter((f) => (f.colores?.nombre ?? '').toLowerCase().includes(colorMin));
@@ -165,7 +158,7 @@ const consultarStock: EjecutorTool = async (args, ctx) => {
     .limit(50);
   if (error) return { error: `No se pudo consultar el stock: ${error.message}` };
 
-  let filas = (data ?? []) as { talla: string; stock: number; colores: { nombre: string } | null }[];
+  let filas = (data ?? []) as unknown as { talla: string; stock: number; colores: { nombre: string } | null }[];
   if (talla) filas = filas.filter((f) => f.talla.toLowerCase() === talla.toLowerCase());
   if (color) {
     const colorMin = color.toLowerCase();
@@ -195,8 +188,6 @@ const obtenerDetallePedido: EjecutorTool = async (args, ctx) => {
   const numero = textoSeguro(args.numero);
   if (!numero) return { error: 'Falta indicar el número de pedido.' };
 
-  // Sin filtro manual de usuario_id: RLS ya restringe (cliente solo el
-  // suyo, administrador cualquiera) — igual que servicioPedidos en la app.
   const { data, error } = await ctx.supabase
     .from('pedidos')
     .select(
@@ -284,11 +275,6 @@ export const EJECUTORES: Record<string, EjecutorTool> = {
   obtenerPedidosRecientes,
 };
 
-// Definiciones en formato "tools" de OpenAI. `construirDefinicionesTools`
-// solo incluye lo que el usuario actual puede usar: los tools de pedidos
-// exigen sesión, los de admin exigen rol administrador — así GPT ni se
-// entera de que existen si no aplica (además de que el ejecutor los
-// rechaza igual si se intentaran).
 export function construirDefinicionesTools(ctx: { usuarioId: string | null; esAdmin: boolean }) {
   const base = [
     {

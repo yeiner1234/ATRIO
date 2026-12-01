@@ -3,6 +3,7 @@ import { CORS_HEADERS } from '../_shared/cors.ts';
 import { construirDefinicionesTools, EJECUTORES, type ContextoAgente } from './tools.ts';
 import { llamarOpenAI, type MensajeOpenAI } from './openai.ts';
 
+
 const MAX_ITERACIONES_TOOLS = 4;
 const MAX_TURNOS_HISTORIAL = 6;
 
@@ -80,20 +81,7 @@ Deno.serve(async (req) => {
   const origen = cuerpo.origen === 'catalogo' ? 'catalogo' : 'inicio';
   const historial = historialValido(cuerpo.historial);
 
-  // Todo lo que sigue puede fallar de formas inesperadas (red, GoTrue,
-  // OpenAI) y SIEMPRE debe volver como JSON con headers CORS — un throw sin
-  // capturar aquí devolvería el error crudo de Deno sin
-  // Access-Control-Allow-Origin, lo que rompe el fetch en Web aunque la
-  // causa real no tenga nada que ver con CORS.
   try {
-    // Cliente "de usuario": se crea reenviando el header Authorization tal
-    // cual llega (token del usuario logueado, o la anon key si es
-    // anónimo/invitado). Así todas las consultas de las tools respetan RLS
-    // exactamente igual que el cliente React Native — nunca se usa
-    // service_role aquí. Un invitado sin sesión SIEMPRE llega con al menos
-    // la anon key como Bearer (así lo manda supabase-js), así que
-    // usuarioId queda null pero la solicitud sigue siendo válida: no se
-    // bloquea todo el asistente por no tener sesión.
     const authHeader = req.headers.get('Authorization') ?? `Bearer ${supabaseAnonKey}`;
     const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
@@ -105,8 +93,6 @@ Deno.serve(async (req) => {
       const { data: datosUsuario } = await supabase.auth.getUser();
       usuarioId = datosUsuario.user?.id ?? null;
     } catch (err) {
-      // Token inválido/expirado o falla de red hacia GoTrue: se degrada a
-      // invitado en vez de tumbar la respuesta completa.
       console.error('agente-atrio: no se pudo resolver el usuario, se trata como invitado.', err);
     }
 
@@ -180,10 +166,6 @@ Deno.serve(async (req) => {
       productos: ultimosProductos,
     });
   } catch (err) {
-    // El detalle completo (status HTTP, modelo, cuerpo de la respuesta de
-    // OpenAI) queda en `console.error` para consultarlo desde el dashboard
-    // de Supabase (Edge Functions → agente-atrio → Logs) — nunca se manda
-    // al cliente RN, y nunca incluye la API key.
     console.error('agente-atrio: error procesando la conversación.', err);
     return respuestaJson({ error: 'El asistente no está disponible en este momento. Intenta de nuevo.' }, 502);
   }

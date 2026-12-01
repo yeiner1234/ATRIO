@@ -7,12 +7,8 @@ import type { MensajeChat, OrigenAsistente } from '@/types';
 const MENSAJE_BIENVENIDA =
   'Hola, soy Luna, la asistente de ATRIO. Puedo ayudarte a encontrar productos, consultar tallas, colores, stock y revisar tus pedidos.';
 
-// Máximo de mensajes que se guardan en el dispositivo por conversación.
 const MAX_MENSAJES_GUARDADOS = 50;
 
-// Cuántos turnos previos se mandan como contexto a la Edge Function — corto
-// a propósito para mantener bajo el consumo de tokens (ver punto 18 del
-// encargo: historial limitado).
 const TURNOS_HISTORIAL = 6;
 
 function nuevoId() {
@@ -23,8 +19,6 @@ function mensajeInicial(): MensajeChat {
   return { id: nuevoId(), rol: 'asistente', texto: MENSAJE_BIENVENIDA, creadoEn: new Date().toISOString() };
 }
 
-// Lo guardado en AsyncStorage puede venir corrupto o de una versión vieja:
-// solo se aceptan mensajes con la forma mínima esperada.
 function mensajesGuardadosValidos(valor: unknown): MensajeChat[] | null {
   if (!Array.isArray(valor) || valor.length === 0) return null;
   const validos = valor.every(
@@ -46,8 +40,6 @@ export function useAgente(origen: OrigenAsistente) {
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Clave cuyo historial ya se leyó: hasta entonces no se guarda nada, para
-  // no pisar el chat guardado con el saludo inicial.
   const [claveCargada, setClaveCargada] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,11 +51,9 @@ export function useAgente(origen: OrigenAsistente) {
       .then((guardado) => {
         if (cancelado) return;
         const previos = mensajesGuardadosValidos(guardado);
-        // Si el usuario ya escribió mientras se leía, no se pisa lo nuevo.
         if (previos) setMensajes((actuales) => (actuales.length > 1 ? actuales : previos));
       })
       .catch(() => {
-        // Sin historial legible: se queda el saludo.
       })
       .finally(() => {
         if (!cancelado) setClaveCargada(claveChat);
@@ -75,7 +65,6 @@ export function useAgente(origen: OrigenAsistente) {
 
   useEffect(() => {
     if (claveCargada !== claveChat) return;
-    // Solo el saludo: no hay nada que guardar.
     if (mensajes.length <= 1 && mensajes[0]?.rol === 'asistente') return;
     void servicioAlmacenamiento.guardarDato(claveChat, mensajes.slice(-MAX_MENSAJES_GUARDADOS));
   }, [mensajes, claveChat, claveCargada]);

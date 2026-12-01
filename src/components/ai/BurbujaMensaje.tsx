@@ -9,9 +9,6 @@ interface BurbujaMensajeProps {
   mensaje: MensajeChat;
 }
 
-// El modelo a veces responde con markdown, que Text muestra tal cual. Se
-// quitan las imágenes ![alt](url) (los productos ya salen como tarjetas),
-// los enlaces [texto](url) quedan solo como texto y se borran los **.
 export function limpiarTextoLuna(texto: string): string {
   return texto
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')

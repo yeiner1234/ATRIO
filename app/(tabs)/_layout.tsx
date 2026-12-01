@@ -4,10 +4,6 @@ import { BarraPestanas } from '@/components/navigation/BarraPestanas';
 import { BotonAsistenteIA } from '@/components/ai/BotonAsistenteIA';
 import type { OrigenAsistente } from '@/types';
 
-// El botón flotante del asistente se monta una única vez aquí (no se
-// duplica en index.tsx ni catalogo.tsx): qué pantalla lo muestra se decide
-// solo con la ruta activa, así que agregar/quitar pantallas donde aparece
-// es cambiar este mapa, no tocar cada pantalla.
 const ORIGEN_POR_RUTA: Record<string, OrigenAsistente> = {
   '/': 'inicio',
   '/catalogo': 'catalogo',

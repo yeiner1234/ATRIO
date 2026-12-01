@@ -27,10 +27,6 @@ export default function PantallaAsistente() {
   const soloSaludo = mensajes.length <= 1;
   const listaRef = useRef<FlatList<MensajeChat>>(null);
 
-  // Si /asistente termina siendo la única pantalla en el historial (por
-  // ejemplo, Expo Go reabriendo directo en esta ruta), router.back() no
-  // tiene a dónde volver y React Navigation lanza "GO_BACK was not handled
-  // by any navigator" — de ahí el fallback seguro a Inicio.
   const cerrarAsistente = () => {
     if (router.canGoBack()) {
       router.back();

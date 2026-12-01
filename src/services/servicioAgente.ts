@@ -29,9 +29,7 @@ interface RespuestaEdgeFunction {
   error?: string;
 }
 
-// Único punto de contacto con la Edge Function `agente-atrio`. No conoce
-// nada de OpenAI: solo envía el mensaje + historial corto + origen de
-// pantalla, y traduce la respuesta o el error a algo que useAgente entienda.
+
 export const servicioAgente = {
   async enviarMensaje(datos: {
     mensaje: string;
@@ -53,9 +51,7 @@ export const servicioAgente = {
       if (error.message === 'Failed to fetch' || error.name === 'FunctionsFetchError') {
         throw new Error('No se pudo contactar al asistente. Revisa tu conexión a internet.');
       }
-      // Con un status no-2xx, supabase-js solo da "Edge Function returned a
-      // non-2xx status code": el mensaje real de la función viene en el
-      // cuerpo de la respuesta (error.context), junto con el código HTTP.
+      
       if (error instanceof FunctionsHttpError) {
         const respuesta = error.context as Response | undefined;
         const estado = respuesta?.status;
@@ -63,7 +59,7 @@ export const servicioAgente = {
         try {
           mensajeFuncion = ((await respuesta?.json()) as RespuestaEdgeFunction | undefined)?.error;
         } catch {
-          // Cuerpo vacío o no JSON (por ejemplo, un 401 o 404 de la plataforma).
+          
         }
         throw new Error(
           `${mensajeFuncion ?? 'El asistente no pudo responder.'}${estado ? ` (código ${estado})` : ''}`,
