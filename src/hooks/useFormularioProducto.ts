@@ -49,7 +49,7 @@ export function useFormularioProducto(productoExistente?: Producto) {
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
-  const [cargandoImagen, setCargandoImagen] = useState(false);
+  const [accionImagen, setAccionImagen] = useState<'galeria' | 'camara' | null>(null);
   const [errorImagen, setErrorImagen] = useState<string | null>(null);
   const [coloresDisponibles, setColoresDisponibles] = useState<ColorProducto[]>([]);
   const [cargandoColores, setCargandoColores] = useState(true);
@@ -130,20 +130,36 @@ export function useFormularioProducto(productoExistente?: Producto) {
     return resultado;
   }, [tallasSeleccionadas, coloresSeleccionados, stockPorClave, productoExistente]);
 
-  const agregarImagenDesdeGaleria = async () => {
+  const agregarImagen = async (origen: 'galeria' | 'camara') => {
     setErrorImagen(null);
-    const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permiso.granted) {
-      setErrorImagen('Necesitas permitir el acceso a tus fotos para elegir una imagen.');
-      return;
-    }
-    setCargandoImagen(true);
+    setAccionImagen(origen);
     try {
-      const resultado = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.7,
-      });
+      if (origen === 'galeria') {
+        const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permiso.granted) {
+          setErrorImagen('Necesitas permitir el acceso a tus fotos para elegir una imagen.');
+          return;
+        }
+      } else if (Platform.OS !== 'web') {
+        const permiso = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permiso.granted) {
+          setErrorImagen('Necesitas permitir el acceso a la cámara para tomar una foto.');
+          return;
+        }
+      }
+
+      const resultado =
+        origen === 'galeria'
+          ? await ImagePicker.launchImageLibraryAsync({
+              mediaTypes: ['images'],
+              allowsEditing: false,
+              quality: 0.7,
+            })
+          : await ImagePicker.launchCameraAsync({
+              mediaTypes: ['images'],
+              allowsEditing: false,
+              quality: 0.7,
+            });
       if (resultado.canceled) return;
       const activo = resultado.assets[0];
       if (!activo?.uri) return;
@@ -152,9 +168,12 @@ export function useFormularioProducto(productoExistente?: Producto) {
     } catch {
       setErrorImagen('No se pudo subir la imagen. Intenta de nuevo.');
     } finally {
-      setCargandoImagen(false);
+      setAccionImagen(null);
     }
   };
+
+  const agregarImagenDesdeGaleria = () => agregarImagen('galeria');
+  const agregarImagenDesdeCamara = () => agregarImagen('camara');
 
   const eliminarImagen = (indice: number) => {
     setImagenes((previo) => previo.filter((_, i) => i !== indice));
@@ -235,7 +254,9 @@ export function useFormularioProducto(productoExistente?: Producto) {
     variantesActuales,
     imagenes,
     agregarImagenDesdeGaleria,
-    cargandoImagen,
+    agregarImagenDesdeCamara,
+    accionImagen,
+    cargandoImagen: accionImagen !== null,
     errorImagen,
     eliminarImagen,
     moverImagen,
