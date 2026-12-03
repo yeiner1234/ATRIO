@@ -34,7 +34,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "ATRIO necesita acceder a tus fotos para que elijas la imagen de un producto."
+          "photosPermission": "ATRIO necesita acceder a tus fotos para que elijas la imagen de un producto.",
+          "cameraPermission": "ATRIO necesita acceder a la cámara para tomar fotos de productos."
         }
       ],
       "expo-splash-screen",

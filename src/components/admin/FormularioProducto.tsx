@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Image, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { CampoTexto } from '@/components/common/CampoTexto';
 import { TablaStockVariantes } from '@/components/admin/TablaStockVariantes';
@@ -48,6 +48,8 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
     cambiarStock,
     imagenes,
     agregarImagenDesdeGaleria,
+    agregarImagenDesdeCamara,
+    accionImagen,
     cargandoImagen,
     errorImagen,
     eliminarImagen,
@@ -62,6 +64,14 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
   const [textoPrecioAnterior, setTextoPrecioAnterior] = useState(() =>
     numeroATexto(generales.precioAnterior),
   );
+
+  const abrirOpcionesImagen = () => {
+    Alert.alert('Foto del producto', 'Selecciona una opción', [
+      { text: 'Tomar foto', onPress: agregarImagenDesdeCamara },
+      { text: 'Elegir de galería', onPress: agregarImagenDesdeGaleria },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
 
   return (
     <View style={styles.contenedor}>
@@ -271,8 +281,8 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
       <View style={[styles.separador, { backgroundColor: tema.borde }]} />
       <Text style={[styles.tituloSeccion, { color: tema.textoSecundario }]}>FOTOGRAFÍAS</Text>
       <Text style={[styles.notaFotos, { color: tema.textoSecundario }]}>
-        Elige fotos desde la galería del teléfono. Se suben a la nube automáticamente, así que
-        se ven en todos los dispositivos.
+        Toma una foto o elígela de la galería. Se sube a la nube automáticamente para que se vea en
+        todos los dispositivos.
       </Text>
 
       {imagenes.length > 0 ? (
@@ -326,18 +336,47 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
         </View>
       ) : null}
 
-      <Pressable
-        style={[styles.botonGaleria, { borderColor: tema.tinta }]}
-        onPress={agregarImagenDesdeGaleria}
-        disabled={cargandoImagen}
-        accessibilityRole="button"
-        accessibilityLabel="Elegir foto de la galería"
-      >
-        <Ionicons name="image-outline" size={18} color={tema.tinta} />
-        <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
-          {cargandoImagen ? 'ABRIENDO GALERÍA…' : 'ELEGIR FOTO DE LA GALERÍA'}
-        </Text>
-      </Pressable>
+      {Platform.OS === 'web' ? (
+        <>
+          <Pressable
+            style={[styles.botonGaleria, { borderColor: tema.tinta }]}
+            onPress={agregarImagenDesdeGaleria}
+            disabled={cargandoImagen}
+            accessibilityRole="button"
+            accessibilityLabel="Elegir foto de la galería"
+          >
+            <Ionicons name="image-outline" size={18} color={tema.tinta} />
+            <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
+              {accionImagen === 'galeria' ? 'ABRIENDO GALERÍA…' : 'ELEGIR FOTO DE LA GALERÍA'}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.botonGaleria, { borderColor: tema.tinta }]}
+            onPress={agregarImagenDesdeCamara}
+            disabled={cargandoImagen}
+            accessibilityRole="button"
+            accessibilityLabel="Tomar foto con la cámara"
+          >
+            <Ionicons name="camera-outline" size={18} color={tema.tinta} />
+            <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
+              {accionImagen === 'camara' ? 'ABRIENDO CÁMARA…' : 'TOMAR FOTO CON LA CÁMARA'}
+            </Text>
+          </Pressable>
+        </>
+      ) : (
+        <Pressable
+          style={[styles.botonGaleria, { borderColor: tema.tinta }]}
+          onPress={abrirOpcionesImagen}
+          disabled={cargandoImagen}
+          accessibilityRole="button"
+          accessibilityLabel="Agregar foto del producto"
+        >
+          <Ionicons name="camera-outline" size={18} color={tema.tinta} />
+          <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
+            {cargandoImagen ? 'PROCESANDO FOTO…' : 'AGREGAR FOTO'}
+          </Text>
+        </Pressable>
+      )}
       {errorImagen ? <Text style={[styles.error, { color: tema.arcilla }]}>{errorImagen}</Text> : null}
 
       {errorGuardado ? (
