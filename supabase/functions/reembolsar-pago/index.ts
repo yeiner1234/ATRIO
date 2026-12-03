@@ -41,7 +41,9 @@ Deno.serve(async (req) => {
     return respuesta({ error: 'El efectivo se devuelve en persona.' }, 409);
   }
 
-  const token = pago.metodo === 'yape' ? Deno.env.get('MP_ACCESS_TOKEN_YAPE') : Deno.env.get('MP_ACCESS_TOKEN');
+  let token = Deno.env.get('MP_ACCESS_TOKEN');
+  if (pago.metodo === 'yape') token = Deno.env.get('MP_ACCESS_TOKEN_YAPE');
+  if (pago.metodo === 'mercado_pago') token = Deno.env.get('MP_ACCESS_TOKEN_CHECKOUT');
   const res = await fetch(`https://api.mercadopago.com/v1/payments/${pago.referencia_externa}/refunds`, {
     method: 'POST',
     headers: {

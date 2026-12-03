@@ -1,8 +1,8 @@
 import type { EstadoPedido } from './Admin';
 import type { DatosPago } from './Checkout';
 
-// Tarjeta y Yape se cobran con Mercado Pago y contra entrega al recibir
-export type MetodoPago = 'tarjeta' | 'yape' | 'contra_entrega';
+// Tarjeta Yape y Mercado Pago se cobran con Mercado Pago y contra entrega al recibir
+export type MetodoPago = 'tarjeta' | 'yape' | 'mercado_pago' | 'contra_entrega';
 
 // Mismos valores que el CHECK de la tabla pagos
 export type EstadoPago = 'pendiente' | 'pagado' | 'fallido' | 'por_reembolsar' | 'reembolsado';

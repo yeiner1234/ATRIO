@@ -1,3 +1,5 @@
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '@/lib/supabase';
 import type { DatosTarjeta } from '@/types';
 
@@ -61,6 +63,20 @@ export const servicioMercadoPago = {
     if (!respuesta.ok || !token.id) throw new Error('El celular o el código de Yape no son válidos.');
 
     await cobrar({ numero, metodo: 'yape', token: token.id }, 'Yape rechazó el pago.');
+  },
+
+  // Abre la página de Mercado Pago y al volver revisa si el pedido se pagó
+  async pagarConMercadoPago(numero: string): Promise<void> {
+    const urlRetorno = Linking.createURL('confirmacion');
+    const { data, error } = await requerirSupabase().functions.invoke('crear-pago', {
+      body: { numero, metodo: 'mercado_pago', urlRetorno },
+    });
+    if (data?.aprobado) return;
+    if (error || !data?.urlPago) throw new Error('No se pudo abrir Mercado Pago.');
+
+    await WebBrowser.openAuthSessionAsync(data.urlPago, urlRetorno);
+
+    await cobrar({ numero, metodo: 'mercado_pago', revisar: true }, 'El pago en Mercado Pago no se completó.');
   },
 
   // Devuelve el dinero de un pago por reembolsar y solo lo usa el administrador

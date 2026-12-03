@@ -48,6 +48,7 @@ export default function PantallaPago() {
   const puedePagar =
     (metodoPago === 'yape' && celularValido && codigoValido) ||
     (metodoPago === 'tarjeta' && tarjetaValida(tarjeta)) ||
+    metodoPago === 'mercado_pago' ||
     metodoPago === 'contra_entrega';
 
   if (!datosPago) {
@@ -87,6 +88,9 @@ export default function PantallaPago() {
       }
       if (metodoPago === 'yape') {
         await servicioMercadoPago.pagarConYape(numero, celularYape, codigoYape);
+      }
+      if (metodoPago === 'mercado_pago') {
+        await servicioMercadoPago.pagarConMercadoPago(numero);
       }
       vaciarCarrito();
       reiniciarCheckout();
