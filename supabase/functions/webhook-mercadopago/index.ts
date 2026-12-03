@@ -28,9 +28,14 @@ async function firmaValida(req: Request, idPago: string): Promise<boolean> {
   return firmaHex === partes.v1;
 }
 
-// Busca el pago con los dos tokens porque en modo prueba tarjeta y Yape usan cuentas distintas
+// Busca el pago con cada token porque en modo prueba tarjeta, Yape y la página de Mercado Pago usan cuentas distintas
 async function consultarPago(idPago: string) {
-  for (const token of [Deno.env.get('MP_ACCESS_TOKEN'), Deno.env.get('MP_ACCESS_TOKEN_YAPE')]) {
+  const tokens = [
+    Deno.env.get('MP_ACCESS_TOKEN'),
+    Deno.env.get('MP_ACCESS_TOKEN_YAPE'),
+    Deno.env.get('MP_ACCESS_TOKEN_CHECKOUT'),
+  ].filter(Boolean);
+  for (const token of tokens) {
     const res = await fetch(`https://api.mercadopago.com/v1/payments/${idPago}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -73,7 +78,8 @@ Deno.serve(async (req) => {
     const { error } = await supabase
       .from('pagos')
       .update({ estado: estadoPago, referencia_externa: idPago })
-      .eq('pedido_id', pedido.id);
+      .eq('pedido_id', pedido.id)
+      .in('estado', ['pendiente', 'fallido', 'pagado']);
     if (error) return errorBase('no se pudo guardar el pago', error);
 
     if (pedido.estado === 'pendiente_pago') {
@@ -87,11 +93,13 @@ Deno.serve(async (req) => {
 
   // El pedido no se cancela aquí para que el cliente pueda reintentar
   // Si nunca paga cancelar_pedidos_sin_pagar lo cancela a los 30 minutos
-  if (rechazado) {
+  // Un aviso de un intento rechazado que llega tarde no pisa un pago ya aprobado
+  if (rechazado && pedido.estado === 'pendiente_pago') {
     const { error } = await supabase
       .from('pagos')
       .update({ estado: 'fallido', referencia_externa: idPago })
-      .eq('pedido_id', pedido.id);
+      .eq('pedido_id', pedido.id)
+      .eq('estado', 'pendiente');
     if (error) return errorBase('no se pudo guardar el pago', error);
   }
 

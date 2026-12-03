@@ -4,16 +4,17 @@ import { router } from 'expo-router';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { MarcadorImagenProducto } from '@/components/products/MarcadorImagenProducto';
 import { useTema } from '@/hooks/useTema';
 import type { Paleta } from '@/constants/coloresOscuro';
 import { ESPACIO, MEDIDAS, TIPOGRAFIA } from '@/constants/theme';
-import { useCategorias } from '@/hooks/useCategorias';
+import { useEstadoCategorias } from '@/hooks/useCategorias';
 
 export default function PantallaCategorias() {
   const { colores: COLORS } = useTema();
   const styles = useMemo(() => crearEstilos(COLORS), [COLORS]);
-  const categorias = useCategorias();
+  const { categorias, cargando } = useEstadoCategorias();
 
   return (
     <SafeAreaView style={styles.pantalla} edges={['top']}>
@@ -23,6 +24,7 @@ export default function PantallaCategorias() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.lista}
         showsVerticalScrollIndicator={false}
+        ListEmptyComponent={cargando ? <IndicadorCarga texto="Cargando categorías…" /> : undefined}
         renderItem={({ item }) => (
           <Pressable
             style={styles.fila}

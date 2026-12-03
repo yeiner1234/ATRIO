@@ -4,6 +4,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { FormularioDireccion } from '@/components/checkout/FormularioDireccion';
 import { TarjetaDireccion } from '@/components/checkout/TarjetaDireccion';
@@ -94,7 +95,9 @@ export default function PantallaDirecciones() {
     <SafeAreaView style={styles.pantalla} edges={['top']}>
       <EncabezadoPantalla titulo="Direcciones" conBotonVolver />
 
-      {error ? (
+      {cargando && direcciones.length === 0 ? (
+        <IndicadorCarga texto="Cargando direcciones…" pantallaCompleta />
+      ) : error ? (
         <EstadoVacio
           icono="alert-circle-outline"
           titulo="No se pudieron cargar tus direcciones"

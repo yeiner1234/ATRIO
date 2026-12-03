@@ -3,6 +3,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { CampoTexto } from '@/components/common/CampoTexto';
 import { FormularioTarjeta, tarjetaVacia, tarjetaValida } from '@/components/pago/FormularioTarjeta';
+import { HuellaDispositivo } from '@/components/pago/HuellaDispositivo';
 import type { NombreColor } from '@/constants/colors';
 import { ESPACIO, TIPOGRAFIA } from '@/constants/theme';
 import { useTema } from '@/hooks/useTema';
@@ -23,6 +24,7 @@ export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: Propied
   const [codigo, setCodigo] = useState('');
   const [tarjeta, setTarjeta] = useState(tarjetaVacia);
   const [pagando, setPagando] = useState(false);
+  const [dispositivo, setDispositivo] = useState<string | null>(null);
 
   const esYape = metodoPago === 'yape';
   const esMercadoPago = metodoPago === 'mercado_pago';
@@ -33,25 +35,28 @@ export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: Propied
   if (esMercadoPago) puedePagar = true;
 
   async function pagar() {
+    if (pagando || !puedePagar) return;
     setPagando(true);
     try {
       if (esYape) {
-        await servicioMercadoPago.pagarConYape(numero, celular, codigo);
+        await servicioMercadoPago.pagarConYape(numero, celular, codigo, dispositivo);
       } else if (esMercadoPago) {
         await servicioMercadoPago.pagarConMercadoPago(numero);
       } else {
-        await servicioMercadoPago.pagarConTarjeta(numero, tarjeta);
+        await servicioMercadoPago.pagarConTarjeta(numero, tarjeta, dispositivo);
       }
+      setPagando(false);
       alTerminar();
     } catch (error) {
-      Alert.alert('No se pudo pagar', (error as Error).message);
-    } finally {
       setPagando(false);
+      // El pedido pudo cancelarse o pagarse mientras tanto, así que se vuelve a leer
+      Alert.alert('No se pudo pagar', (error as Error).message, [{ text: 'OK', onPress: alTerminar }]);
     }
   }
 
   return (
     <View style={styles.contenedor}>
+      <HuellaDispositivo alObtener={setDispositivo} />
       <Text style={styles.aviso}>Este pedido todavía no está pagado. Si no se paga en 30 minutos, se cancela.</Text>
       {esYape ? (
         <>

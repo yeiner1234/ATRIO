@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { FilaPedidoReciente } from '@/components/admin/FilaPedidoReciente';
 import { FilaStockBajo } from '@/components/admin/FilaStockBajo';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
@@ -21,7 +22,7 @@ export default function PantallaDashboardAdmin() {
 
       <ScrollView contentContainerStyle={styles.contenido} showsVerticalScrollIndicator={false}>
         {cargando ? (
-          <Text style={[styles.estado, { color: colores.textoSecundario }]}>Cargando indicadores…</Text>
+          <IndicadorCarga texto="Cargando indicadores…" />
         ) : error ? (
           <View style={styles.seccion}>
             <Text style={[styles.estado, { color: colores.arcilla }]}>{error}</Text>

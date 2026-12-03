@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { FilaResumenItem } from '@/components/checkout/FilaResumenItem';
 import { OpcionEntrega } from '@/components/checkout/OpcionEntrega';
@@ -41,6 +42,15 @@ export default function PantallaCheckout() {
 
   // El retiro en tienda no necesita dirección; antes de elegir método, la mostramos igual.
   const requiereDireccion = metodoEntrega?.tipo !== 'retiro';
+
+  if (items.length === 0 && validando) {
+    return (
+      <SafeAreaView style={styles.pantalla} edges={['top']}>
+        <EncabezadoPantalla titulo="Checkout" conBotonVolver />
+        <IndicadorCarga texto="Cargando tu compra…" pantallaCompleta />
+      </SafeAreaView>
+    );
+  }
 
   if (items.length === 0) {
     return (

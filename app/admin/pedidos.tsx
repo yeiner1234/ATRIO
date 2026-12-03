@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CampoBusqueda } from '@/components/common/CampoBusqueda';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { FilaPedidoReciente } from '@/components/admin/FilaPedidoReciente';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
 import { ChipCategoria } from '@/components/products/ChipCategoria';
@@ -53,7 +54,10 @@ export default function PantallaPedidosAdmin() {
       servicioPedidos
         .obtenerPedidos()
         .then((datos) => {
-          if (!cancelado) setPedidos(datos);
+          if (!cancelado) {
+            setPedidos(datos);
+            setError(null);
+          }
         })
         .catch((err) => {
           if (!cancelado) setError(err instanceof Error ? err.message : 'No se pudieron cargar los pedidos.');
@@ -116,7 +120,7 @@ export default function PantallaPedidosAdmin() {
 
   function contenido() {
     if (cargando) {
-      return <Text style={[styles.mensaje, { color: colores.textoSecundario }]}>Cargando pedidos…</Text>;
+      return <IndicadorCarga texto="Cargando pedidos…" />;
     }
     if (error) {
       return <Text style={[styles.mensaje, { color: colores.textoSecundario }]}>{error}</Text>;

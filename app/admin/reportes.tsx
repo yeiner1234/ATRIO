@@ -6,6 +6,7 @@ import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdm
 import { SelectorRangoFechas } from '@/components/admin/SelectorRangoFechas';
 import { TarjetaIndicador } from '@/components/admin/TarjetaIndicador';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
 import { useReportes } from '@/hooks/useReportes';
 import { useTema } from '@/hooks/useTema';
@@ -91,7 +92,7 @@ export default function PantallaReportes() {
         ) : null}
 
         {cargando ? (
-          <Text style={[styles.estado, { color: colores.textoSecundario }]}>Cargando reporte…</Text>
+          <IndicadorCarga texto="Cargando reporte…" />
         ) : error ? (
           <View style={styles.seccion}>
             <Text style={[styles.estado, { color: colores.arcilla }]}>{error}</Text>

@@ -7,8 +7,10 @@ import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { CampoTexto } from '@/components/common/CampoTexto';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ResumenCarrito } from '@/components/cart/ResumenCarrito';
 import { FormularioTarjeta, tarjetaVacia, tarjetaValida } from '@/components/pago/FormularioTarjeta';
+import { HuellaDispositivo } from '@/components/pago/HuellaDispositivo';
 import type { NombreColor } from '@/constants/colors';
 import { useTema } from '@/hooks/useTema';
 import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
@@ -17,7 +19,7 @@ import { useCarrito } from '@/hooks/useCarrito';
 import { useCheckout } from '@/hooks/useCheckout';
 import { useConfiguracion } from '@/hooks/useConfiguracion';
 import { servicioPedidos } from '@/services/servicioPedidos';
-import { servicioMercadoPago } from '@/services/servicioMercadoPago';
+import { PagoRechazado, servicioMercadoPago } from '@/services/servicioMercadoPago';
 import { metodosPago } from '@/data/metodosPago';
 import { servicioNotificaciones } from '@/services/servicioNotificaciones';
 import type { MetodoPago } from '@/types';
@@ -27,7 +29,7 @@ export default function PantallaPago() {
   const styles = crearEstilos(colores);
   const insets = useSafeAreaInsets();
   const { usuario } = useAuth();
-  const { limpiarCompraConfirmada: vaciarCarrito } = useCarrito();
+  const { limpiarCompraConfirmada: vaciarCarrito, devolverAlCarrito } = useCarrito();
   const { datosPago, reiniciarCheckout, error: errorCheckout, validando, reintentarValidacion } = useCheckout();
   const { preferencias } = useConfiguracion();
 
@@ -40,6 +42,7 @@ export default function PantallaPago() {
   const [celularYape, setCelularYape] = useState('');
   const [codigoYape, setCodigoYape] = useState('');
   const [tarjeta, setTarjeta] = useState(tarjetaVacia);
+  const [dispositivo, setDispositivo] = useState<string | null>(null);
 
   // Yape pide el celular de 9 dígitos y el código de 6 dígitos de la app Yape
   const pagoConYape = metodoPago === 'yape';
@@ -51,12 +54,21 @@ export default function PantallaPago() {
     metodoPago === 'mercado_pago' ||
     metodoPago === 'contra_entrega';
 
+  if (!datosPago && validando) {
+    return (
+      <SafeAreaView style={styles.pantalla} edges={['top']}>
+        <EncabezadoPantalla titulo="Pago" conBotonVolver />
+        <IndicadorCarga texto="Verificando tu compra…" pantallaCompleta />
+      </SafeAreaView>
+    );
+  }
+
   if (!datosPago) {
     return (
       <SafeAreaView style={styles.pantalla} edges={['top']}>
         <EncabezadoPantalla titulo="Pago" conBotonVolver />
         <EstadoVacio
-          titulo={validando ? 'Verificando tu compra…' : 'Revisa tu checkout'}
+          titulo="Revisa tu checkout"
           descripcion={errorCheckout ?? 'Completa el checkout antes de elegir cómo pagar.'}
           textoBoton="IR AL CHECKOUT"
           alPresionarBoton={() => router.replace('/checkout')}
@@ -73,8 +85,17 @@ export default function PantallaPago() {
     }
 
     setPagando(true);
+    const lineasCompra = datosPago.items;
     let numeroCreado: string | null = null;
     try {
+      // Se valida con Mercado Pago antes de crear el pedido para no reservar stock ni gastar el cupón
+      const tokenPago =
+        metodoPago === 'tarjeta'
+          ? await servicioMercadoPago.tokenizarTarjeta(tarjeta)
+          : metodoPago === 'yape'
+            ? await servicioMercadoPago.tokenizarYape(celularYape, codigoYape)
+            : null;
+
       const { numero } = await servicioPedidos.confirmarCompra({
         metodoPago,
         tipoEntrega: datosPago.metodoEntrega.tipo,
@@ -83,11 +104,8 @@ export default function PantallaPago() {
         totalEsperado: datosPago.resumen.total,
       });
       numeroCreado = numero;
-      if (metodoPago === 'tarjeta') {
-        await servicioMercadoPago.pagarConTarjeta(numero, tarjeta);
-      }
-      if (metodoPago === 'yape') {
-        await servicioMercadoPago.pagarConYape(numero, celularYape, codigoYape);
+      if (tokenPago) {
+        await servicioMercadoPago.cobrarPedido(numero, tokenPago, dispositivo);
       }
       if (metodoPago === 'mercado_pago') {
         await servicioMercadoPago.pagarConMercadoPago(numero);
@@ -99,7 +117,13 @@ export default function PantallaPago() {
       router.dismissAll();
       router.push({ pathname: '/confirmacion', params: { numero } });
     } catch (error) {
-      if (numeroCreado) {
+      // Si Mercado Pago rechazó el pago no se cobró nada: se cancela el pedido y las prendas vuelven al carrito
+      if (numeroCreado && error instanceof PagoRechazado && (await cancelarPedidoRechazado(numeroCreado))) {
+        devolverAlCarrito(lineasCompra);
+        setCodigoYape('');
+        Alert.alert('Pago rechazado', `${error.message} Tus prendas siguen en el carrito, puedes intentar de nuevo.`);
+        void reintentarValidacion();
+      } else if (numeroCreado) {
         vaciarCarrito(); reiniciarCheckout();
         Alert.alert('Pedido pendiente de pago', (error as Error).message);
         router.replace({ pathname: '/pedido/[numero]', params: { numero: numeroCreado } });
@@ -112,9 +136,19 @@ export default function PantallaPago() {
     }
   }
 
+  async function cancelarPedidoRechazado(numero: string): Promise<boolean> {
+    try {
+      await servicioPedidos.cambiarEstado(numero, 'cancelado');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return (
     <SafeAreaView style={styles.pantalla} edges={['top']}>
       <EncabezadoPantalla titulo="Pago" conBotonVolver />
+      <HuellaDispositivo alObtener={setDispositivo} />
 
       <ScrollView contentContainerStyle={styles.contenido} showsVerticalScrollIndicator={false}>
         <View style={styles.seccion}>

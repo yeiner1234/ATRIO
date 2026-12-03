@@ -61,6 +61,7 @@ interface ValorCarritoContext {
   ) => void;
   vaciarCarrito: () => void;
   limpiarCompraConfirmada: () => void;
+  devolverAlCarrito: (lineas: ItemCarrito[]) => void;
   sincronizarCarrito: () => Promise<void>;
   aplicarCupon: (codigo: string) => Promise<boolean>;
   quitarCupon: () => void;
@@ -96,6 +97,53 @@ function lineasValidas(items: ItemCarrito[]): ItemCarrito[] {
     (item) =>
       buscarVariantePorId(item.producto, item.varianteId) !== undefined
   );
+}
+
+/**
+ * Al iniciar sesión, lo que se agregó como invitado pasa
+ * al carrito de la cuenta y se borra del teléfono.
+ * Así ese carrito viejo no vuelve a aparecer si la sesión
+ * tarda en restaurarse o se cierra después.
+ */
+async function pasarCarritoInvitadoACuenta(): Promise<void> {
+  const guardado =
+    await servicioAlmacenamiento.obtenerDato<EstadoCarritoPersistido>(
+      CLAVES_ALMACENAMIENTO.carrito
+    );
+
+  const invitados = lineasValidas(guardado?.items ?? []).filter(
+    (item) => item.producto.activo !== false
+  );
+
+  if (invitados.length > 0) {
+    const enCuenta = await servicioCarrito.obtenerItems();
+
+    for (const item of invitados) {
+      const existente = enCuenta.find(
+        (linea) => linea.varianteId === item.varianteId
+      );
+      const variante = buscarVariantePorId(
+        existente?.producto ?? item.producto,
+        item.varianteId
+      );
+
+      if (!variante || variante.stock <= 0) continue;
+
+      await servicioCarrito.fijarCantidad(
+        item.varianteId,
+        limitarCantidad(
+          (existente?.cantidad ?? 0) + item.cantidad,
+          variante.stock
+        )
+      );
+    }
+  }
+
+  if (guardado) {
+    await servicioAlmacenamiento.eliminarDato(
+      CLAVES_ALMACENAMIENTO.carrito
+    );
+  }
 }
 
 /**
@@ -137,6 +185,44 @@ export function CarritoProvider({
 
   const [error, setError] = useState<string | null>(null);
 
+  const usuarioId = usuario?.id ?? null;
+
+  /*
+   * Las lecturas y escrituras al servidor van en una sola fila
+   * para que dos toques seguidos no lleguen en desorden y para que
+   * una lectura nunca se adelante a una prenda que se está guardando.
+   */
+  const [encolar] = useState(() => {
+    let cola: Promise<unknown> = Promise.resolve();
+
+    return <T,>(operacion: () => Promise<T>): Promise<T> => {
+      const resultado = cola.then(operacion);
+      cola = resultado.catch(() => undefined);
+      return resultado;
+    };
+  });
+
+  /*
+   * Cuenta los cambios hechos en el teléfono. Si cambia mientras
+   * se lee el servidor, esa lectura ya es vieja y no se usa.
+   */
+  const [cambiosLocales] = useState(() => {
+    let version = 0;
+
+    return {
+      leer: () => version,
+      marcar: () => {
+        version += 1;
+      },
+    };
+  });
+
+  const leerDelServidor = useCallback(async () => {
+    const version = cambiosLocales.leer();
+    const reales = await encolar(() => servicioCarrito.obtenerItems());
+    if (version === cambiosLocales.leer()) setItems(reales);
+  }, [encolar, cambiosLocales]);
+
   useEffect(() => {
     if (!listo) return;
 
@@ -144,12 +230,19 @@ export function CarritoProvider({
 
     async function cargar() {
       try {
-        if (usuario) {
-          const itemsReales =
-            await servicioCarrito.obtenerItems();
+        if (usuarioId) {
+          // En la fila para que dos cargas seguidas no pasen dos veces el carrito de invitado
+          await encolar(pasarCarritoInvitadoACuenta);
+
+          const version = cambiosLocales.leer();
+          const itemsReales = await encolar(() =>
+            servicioCarrito.obtenerItems()
+          );
 
           if (!cancelado) {
-            setItems(itemsReales);
+            if (version === cambiosLocales.leer()) {
+              setItems(itemsReales);
+            }
             setError(null);
           }
         } else {
@@ -180,7 +273,7 @@ export function CarritoProvider({
         }
       } finally {
         if (!cancelado) {
-          setUsuarioCargado(usuario?.id ?? null);
+          setUsuarioCargado(usuarioId);
           setCargando(false);
         }
       }
@@ -191,7 +284,8 @@ export function CarritoProvider({
     return () => {
       cancelado = true;
     };
-  }, [usuario, listo]);
+    // Depende del id y no del objeto usuario: editar el perfil no debe recargar el carrito
+  }, [usuarioId, listo, encolar, cambiosLocales]);
 
   useEffect(() => {
     if (
@@ -221,20 +315,37 @@ export function CarritoProvider({
     usuarioCargado,
   ]);
 
+  /*
+   * Guarda un cambio local en el servidor.
+   * Si falla, se relee el carrito real del servidor.
+   */
   const persistir = useCallback(
     (
-      operacion: Promise<void>,
-      alFallar: (err: unknown) => void
+      operacion: () => Promise<void>,
+      mensajeError: string
     ) => {
+      cambiosLocales.marcar();
       setPendientes((n) => n + 1);
 
-      void operacion
-        .catch(alFallar)
+      encolar(operacion)
+        .catch(async (err) => {
+          setError(
+            err instanceof Error
+              ? err.message
+              : mensajeError
+          );
+
+          try {
+            await leerDelServidor();
+          } catch {
+            /* el error ya quedó a la vista */
+          }
+        })
         .finally(() =>
           setPendientes((n) => n - 1)
         );
     },
-    []
+    [encolar, leerDelServidor, cambiosLocales]
   );
 
   /*
@@ -256,9 +367,7 @@ export function CarritoProvider({
 
     try {
       if (usuario) {
-        setItems(
-          await servicioCarrito.obtenerItems()
-        );
+        await leerDelServidor();
         setError(null);
 
         return;
@@ -317,7 +426,7 @@ export function CarritoProvider({
         err
       );
     }
-  }, [usuario, listo, cargando, leerItems]);
+  }, [usuario, listo, cargando, leerItems, leerDelServidor]);
 
   const agregarItem = useCallback(
     (
@@ -377,18 +486,12 @@ export function CarritoProvider({
       if (!usuario) return;
 
       persistir(
-        servicioCarrito.fijarCantidad(
-          varianteId,
-          nuevaCantidad
-        ),
-        (err) => {
-          setItems(previos);
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'No se pudo agregar al carrito.'
-          );
-        }
+        () =>
+          servicioCarrito.fijarCantidad(
+            varianteId,
+            nuevaCantidad
+          ),
+        'No se pudo agregar al carrito.'
       );
     },
     [items, usuario, persistir]
@@ -417,15 +520,9 @@ export function CarritoProvider({
       if (!usuario) return;
 
       persistir(
-        servicioCarrito.quitarItem(varianteId),
-        (err) => {
-          setItems(previos);
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'No se pudo quitar el producto.'
-          );
-        }
+        () =>
+          servicioCarrito.quitarItem(varianteId),
+        'No se pudo quitar el producto.'
       );
     },
     [items, usuario, persistir]
@@ -455,17 +552,11 @@ export function CarritoProvider({
 
         if (usuario) {
           persistir(
-            servicioCarrito.quitarItem(
-              varianteId
-            ),
-            (err) => {
-              setItems(previos);
-              setError(
-                err instanceof Error
-                  ? err.message
-                  : 'No se pudo actualizar el carrito.'
-              );
-            }
+            () =>
+              servicioCarrito.quitarItem(
+                varianteId
+              ),
+            'No se pudo actualizar el carrito.'
           );
         }
 
@@ -510,26 +601,18 @@ export function CarritoProvider({
       if (!usuario) return;
 
       persistir(
-        servicioCarrito.fijarCantidad(
-          varianteId,
-          cantidadFinal
-        ),
-        (err) => {
-          setItems(previos);
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'No se pudo actualizar el carrito.'
-          );
-        }
+        () =>
+          servicioCarrito.fijarCantidad(
+            varianteId,
+            cantidadFinal
+          ),
+        'No se pudo actualizar el carrito.'
       );
     },
     [items, usuario, persistir]
   );
 
   const vaciarCarrito = useCallback(() => {
-    const previos = items;
-
     setItems([]);
     setCodigoCupon(null);
     setError(null);
@@ -537,28 +620,49 @@ export function CarritoProvider({
     if (!usuario) return;
 
     persistir(
-      servicioCarrito.vaciar(),
-      (err) => {
-        setItems(previos);
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'No se pudo vaciar el carrito.'
-        );
-      }
+      () =>
+        servicioCarrito.vaciar(),
+      'No se pudo vaciar el carrito.'
     );
-  }, [items, usuario, persistir]);
+  }, [usuario, persistir]);
 
   /*
    * confirmar_compra ya vació el carrito en servidor.
    * No borrar prendas nuevas agregadas durante el pago.
    */
   const limpiarCompraConfirmada = useCallback(() => {
+    cambiosLocales.marcar();
     setItems([]);
     setCodigoCupon(null);
     setCuponValidado(null);
     setError(null);
-  }, []);
+  }, [cambiosLocales]);
+
+  /*
+   * Vuelve a guardar en el servidor las prendas de una compra
+   * cuyo pago fue rechazado, porque confirmar_compra ya las quitó.
+   */
+  const devolverAlCarrito = useCallback(
+    (lineas: ItemCarrito[]) => {
+      cambiosLocales.marcar();
+      setItems(lineas);
+      setError(null);
+
+      if (!usuario) return;
+
+      for (const linea of lineas) {
+        persistir(
+          () =>
+            servicioCarrito.fijarCantidad(
+              linea.varianteId,
+              linea.cantidad
+            ),
+          'No se pudieron devolver las prendas al carrito.'
+        );
+      }
+    },
+    [usuario, persistir, cambiosLocales]
+  );
 
   const aplicarCupon = useCallback(
     async (codigo: string) => {
@@ -645,6 +749,7 @@ export function CarritoProvider({
       cambiarCantidad,
       vaciarCarrito,
       limpiarCompraConfirmada,
+      devolverAlCarrito,
       sincronizarCarrito,
       aplicarCupon,
       quitarCupon,
@@ -666,6 +771,7 @@ export function CarritoProvider({
       cambiarCantidad,
       vaciarCarrito,
       limpiarCompraConfirmada,
+      devolverAlCarrito,
       sincronizarCarrito,
       aplicarCupon,
       quitarCupon,

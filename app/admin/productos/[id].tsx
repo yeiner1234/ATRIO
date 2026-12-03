@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FormularioProducto } from '@/components/admin/FormularioProducto';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ESPACIO, MEDIDAS, TIPOGRAFIA } from '@/constants/theme';
 import { useCategorias } from '@/hooks/useCategorias';
 import { useTema } from '@/hooks/useTema';
@@ -19,9 +20,14 @@ export default function PantallaEditarProducto() {
 
   useEffect(() => {
     let cancelado = false;
-    servicioProductos.obtenerProductoPorId(id ?? '').then((encontrado) => {
-      if (!cancelado) setProducto(encontrado ?? null);
-    });
+    servicioProductos
+      .obtenerProductoPorId(id ?? '')
+      .then((encontrado) => {
+        if (!cancelado) setProducto(encontrado ?? null);
+      })
+      .catch(() => {
+        if (!cancelado) setProducto(null);
+      });
     return () => {
       cancelado = true;
     };
@@ -36,7 +42,7 @@ export default function PantallaEditarProducto() {
       <EncabezadoPantalla titulo="Editar producto" conBotonVolver />
 
       {producto === undefined ? (
-        <Text style={[styles.estado, { color: colores.textoSecundario }]}>Cargando…</Text>
+        <IndicadorCarga texto="Cargando producto…" />
       ) : producto === null ? (
         <Text style={[styles.estado, { color: colores.textoSecundario }]}>
           No se encontró el producto.
