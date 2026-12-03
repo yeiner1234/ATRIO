@@ -25,15 +25,20 @@ export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: Propied
   const [pagando, setPagando] = useState(false);
 
   const esYape = metodoPago === 'yape';
+  const esMercadoPago = metodoPago === 'mercado_pago';
   const celularValido = /^\d{9}$/.test(celular);
   const codigoValido = /^\d{6}$/.test(codigo);
-  const puedePagar = esYape ? celularValido && codigoValido : tarjetaValida(tarjeta);
+  let puedePagar = tarjetaValida(tarjeta);
+  if (esYape) puedePagar = celularValido && codigoValido;
+  if (esMercadoPago) puedePagar = true;
 
   async function pagar() {
     setPagando(true);
     try {
       if (esYape) {
         await servicioMercadoPago.pagarConYape(numero, celular, codigo);
+      } else if (esMercadoPago) {
+        await servicioMercadoPago.pagarConMercadoPago(numero);
       } else {
         await servicioMercadoPago.pagarConTarjeta(numero, tarjeta);
       }
@@ -69,9 +74,8 @@ export function PagarPedidoPendiente({ numero, metodoPago, alTerminar }: Propied
             error={codigo && !codigoValido ? 'El código tiene 6 dígitos.' : undefined}
           />
         </>
-      ) : (
-        <FormularioTarjeta tarjeta={tarjeta} alCambiar={setTarjeta} />
-      )}
+      ) : null}
+      {metodoPago === 'tarjeta' ? <FormularioTarjeta tarjeta={tarjeta} alCambiar={setTarjeta} /> : null}
       <BotonPrimario texto="PAGAR AHORA" onPress={pagar} deshabilitado={!puedePagar} cargando={pagando} />
     </View>
   );
