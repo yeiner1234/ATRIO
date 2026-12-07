@@ -52,10 +52,12 @@ export default function PantallaPerfil() {
         <EncabezadoPantalla titulo="Perfil" />
 
         <View style={styles.tarjetaUsuario}>
-          <Text style={styles.nombre}>{usuario?.nombre ?? 'Usuario'}</Text>
-          <Text style={styles.dato}>{usuario?.email ?? ''}</Text>
-          <Text style={styles.dato}>{usuario?.celular ?? ''}</Text>
-          <Text style={styles.dato}>{usuario?.rol === 'administrador' ? 'ADMINISTRADOR' : 'CLIENTE'}</Text>
+          <Text style={[styles.nombre, { color: colores.tinta }]}>{usuario?.nombre ?? 'Usuario'}</Text>
+          <Text style={[styles.dato, { color: colores.tinta }]}>{usuario?.email ?? ''}</Text>
+          <Text style={[styles.dato, { color: colores.tinta }]}>{usuario?.celular ?? ''}</Text>
+          <Text style={[styles.dato, { color: colores.textoSecundario }]}>
+            {usuario?.rol === 'administrador' ? 'ADMINISTRADOR' : 'CLIENTE'}
+          </Text>
         </View>
 
         <View style={styles.seccion}>
