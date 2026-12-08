@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CarruselCampana } from '@/components/common/CarruselCampana';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { CirculoCategoria } from '@/components/products/CirculoCategoria';
 import { TarjetaProducto } from '@/components/products/TarjetaProducto';
 import { useTema } from '@/hooks/useTema';
@@ -15,7 +16,7 @@ import { useInicio } from '@/hooks/useInicio';
 export default function PantallaInicio() {
   const { colores: COLORS } = useTema();
   const styles = useMemo(() => crearEstilos(COLORS), [COLORS]);
-  const { campanas, categorias, novedades } = useInicio();
+  const { campanas, categorias, novedades, cargando } = useInicio();
   const { esFavorito, alternarFavorito, cantidadFavoritos } = useFavoritos();
 
   const irACatalogo = (categoria?: string) =>
@@ -75,6 +76,8 @@ export default function PantallaInicio() {
           </Pressable>
         </View>
 
+        {cargando && categorias.length === 0 ? <IndicadorCarga /> : null}
+
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -99,6 +102,8 @@ export default function PantallaInicio() {
             <Text style={styles.enlace}>Ver todo →</Text>
           </Pressable>
         </View>
+
+        {cargando && novedades.length === 0 ? <IndicadorCarga texto="Cargando novedades…" /> : null}
 
         <View style={[styles.bloque, styles.rejilla]}>
           {novedades.map((producto) => (

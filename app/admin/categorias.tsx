@@ -6,6 +6,7 @@ import { FormularioCategoria } from '@/components/admin/FormularioCategoria';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
 import { useAdminCategorias } from '@/hooks/useAdminCategorias';
 import { useTema } from '@/hooks/useTema';
@@ -128,6 +129,8 @@ export default function PantallaCategoriasAdmin() {
             </Pressable>
           </View>
         ))}
+
+        {cargando && categorias.length === 0 ? <IndicadorCarga /> : null}
 
         {!cargando && categorias.length === 0 ? (
           <EstadoVacio titulo="Sin categorías" descripcion="Crea la primera con el botón +." />

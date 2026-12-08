@@ -15,25 +15,53 @@ function requerirSupabase() {
   return supabase;
 }
 
+function requerirClavePublica(): string {
+  if (!CLAVE_PUBLICA) throw new Error('Los pagos no están configurados en esta versión de la app.');
+  return CLAVE_PUBLICA;
+}
+
+// Mercado Pago respondió que no aprobó el pago, así que no se cobró nada
+export class PagoRechazado extends Error {}
+
+// Token de un solo uso que reemplaza los datos de la tarjeta o de Yape
+export interface TokenPago {
+  metodo: 'tarjeta' | 'yape';
+  token: string;
+  tipoTarjeta?: string;
+  emisor?: string;
+  dni?: string;
+}
+
 // Pide a crear-pago que cobre con el token y avisa si no se aprobó
-async function cobrar(cuerpo: object, mensajeRechazo: string) {
-  const { data, error } = await requerirSupabase().functions.invoke('crear-pago', { body: cuerpo });
+async function cobrar(numero: string, pago: TokenPago, mensajeRechazo: string, dispositivo?: string | null) {
+  const { data, error } = await requerirSupabase().functions.invoke('crear-pago', {
+    body: { numero, ...pago, dispositivo: dispositivo ?? undefined },
+  });
+  if (error) {
+    const detalle = await error.context?.json?.().catch(() => null);
+    // Mercado Pago no aceptó la solicitud, así que tampoco se cobró nada
+    if (detalle?.sinCobro) throw new PagoRechazado(mensajeRechazo);
+    throw new Error(detalle?.error ?? mensajeRechazo);
+  }
   if (data?.enProceso) throw new Error('Tu pago está en proceso. Revisa tu pedido en unos minutos.');
-  if (error || !data?.aprobado) throw new Error(mensajeRechazo);
+  if (!data?.aprobado) throw new PagoRechazado(data?.motivo ?? mensajeRechazo);
 }
 
 // La app cambia los datos del cliente por un token de un solo uso y el servidor cobra con ese token
 export const servicioMercadoPago = {
-  async pagarConTarjeta(numero: string, tarjeta: DatosTarjeta): Promise<void> {
-    // Los primeros 6 dígitos dicen si es Visa, Mastercard u otra
+  async tokenizarTarjeta(tarjeta: DatosTarjeta): Promise<TokenPago> {
+    const clave = requerirClavePublica();
+    // Los primeros 6 dígitos dicen si es Visa, Mastercard u otra, y si es crédito o débito
     const busqueda = await fetch(
-      `${MERCADO_PAGO}/v1/payment_methods/search?public_key=${CLAVE_PUBLICA}&bins=${tarjeta.numero.slice(0, 6)}`,
+      `${MERCADO_PAGO}/v1/payment_methods/search?public_key=${clave}&bins=${tarjeta.numero.slice(0, 6)}&marketplace=NONE&status=active`,
     );
-    const tipo = (await busqueda.json()).results?.[0];
+    const resultados: { id: string; payment_type_id: string; issuer?: { id: number | string } }[] =
+      (await busqueda.json()).results ?? [];
+    const tipo = resultados.find((r) => r.payment_type_id === 'credit_card' || r.payment_type_id === 'debit_card');
     if (!tipo) throw new Error('No reconocemos esta tarjeta.');
 
     const [mes, anio] = tarjeta.vencimiento.split('/');
-    const respuesta = await fetch(`${MERCADO_PAGO}/v1/card_tokens?public_key=${CLAVE_PUBLICA}`, {
+    const respuesta = await fetch(`${MERCADO_PAGO}/v1/card_tokens?public_key=${clave}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -47,22 +75,41 @@ export const servicioMercadoPago = {
     const token = await respuesta.json();
     if (!respuesta.ok || !token.id) throw new Error('Revisa los datos de la tarjeta.');
 
-    await cobrar(
-      { numero, metodo: 'tarjeta', token: token.id, tipoTarjeta: tipo.id, emisor: tipo.issuer?.id, dni: tarjeta.dni },
-      'La tarjeta fue rechazada.',
-    );
+    return {
+      metodo: 'tarjeta',
+      token: token.id,
+      tipoTarjeta: tipo.id,
+      emisor: tipo.issuer?.id != null ? String(tipo.issuer.id) : undefined,
+      dni: tarjeta.dni,
+    };
   },
 
-  async pagarConYape(numero: string, celular: string, codigo: string): Promise<void> {
-    const respuesta = await fetch(`${MERCADO_PAGO}/platforms/pci/yape/v1/payment?public_key=${CLAVE_PUBLICA}`, {
+  async tokenizarYape(celular: string, codigo: string): Promise<TokenPago> {
+    const clave = requerirClavePublica();
+    const idSolicitud = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const respuesta = await fetch(`${MERCADO_PAGO}/platforms/pci/yape/v1/payment?public_key=${clave}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phoneNumber: celular, otp: codigo, requestId: `${Date.now()}-${Math.random()}` }),
+      body: JSON.stringify({ phoneNumber: celular, otp: codigo, requestId: idSolicitud }),
     });
     const token = await respuesta.json();
     if (!respuesta.ok || !token.id) throw new Error('El celular o el código de Yape no son válidos.');
+    return { metodo: 'yape', token: token.id };
+  },
 
-    await cobrar({ numero, metodo: 'yape', token: token.id }, 'Yape rechazó el pago.');
+  async cobrarPedido(numero: string, pago: TokenPago, dispositivo?: string | null): Promise<void> {
+    const mensaje = pago.metodo === 'yape' ? 'Yape rechazó el pago.' : 'La tarjeta fue rechazada.';
+    await cobrar(numero, pago, mensaje, dispositivo);
+  },
+
+  async pagarConTarjeta(numero: string, tarjeta: DatosTarjeta, dispositivo?: string | null): Promise<void> {
+    const pago = await servicioMercadoPago.tokenizarTarjeta(tarjeta);
+    await servicioMercadoPago.cobrarPedido(numero, pago, dispositivo);
+  },
+
+  async pagarConYape(numero: string, celular: string, codigo: string, dispositivo?: string | null): Promise<void> {
+    const pago = await servicioMercadoPago.tokenizarYape(celular, codigo);
+    await servicioMercadoPago.cobrarPedido(numero, pago, dispositivo);
   },
 
   // Abre la página de Mercado Pago y al volver revisa si el pedido se pagó
@@ -76,6 +123,12 @@ export const servicioMercadoPago = {
 
     await WebBrowser.openAuthSessionAsync(data.urlPago, urlRetorno);
 
-    await cobrar({ numero, metodo: 'mercado_pago', revisar: true }, 'El pago en Mercado Pago no se completó.');
+    // Al volver de la página solo se revisa si el pago quedó aprobado
+    const { data: revision, error: errorRevision } = await requerirSupabase().functions.invoke('crear-pago', {
+      body: { numero, metodo: 'mercado_pago', revisar: true },
+    });
+    if (errorRevision) throw new Error('No se pudo revisar el pago en Mercado Pago.');
+    // Se cerró la página sin pagar; si paga después, el webhook deja ese pago por reembolsar
+    if (!revision?.aprobado) throw new PagoRechazado('El pago en Mercado Pago no se completó.');
   },
 };

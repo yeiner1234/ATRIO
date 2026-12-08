@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
@@ -64,9 +64,33 @@ export default function PantallaPedidos() {
       .finally(() => setCargando(false));
   }, [usuario]);
 
-  useEffect(() => {
-    cargarPedidos();
-  }, [cargarPedidos]);
+  // Al volver del detalle se releen en silencio para mostrar pagos o cancelaciones recientes
+  useFocusEffect(
+    useCallback(() => {
+      if (!usuario) {
+        setCargando(false);
+        return;
+      }
+      let cancelado = false;
+      servicioPedidos
+        .obtenerPedidosDeUsuario(usuario.id)
+        .then((datos) => {
+          if (!cancelado) {
+            setPedidos(datos);
+            setError(null);
+          }
+        })
+        .catch((err) => {
+          if (!cancelado) setError(err instanceof Error ? err.message : 'No se pudieron cargar tus pedidos.');
+        })
+        .finally(() => {
+          if (!cancelado) setCargando(false);
+        });
+      return () => {
+        cancelado = true;
+      };
+    }, [usuario]),
+  );
 
   function contenido() {
     if (cargando) {

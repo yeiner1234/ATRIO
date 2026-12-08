@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { CampoTexto } from '@/components/common/CampoTexto';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { FilaInterruptor } from '@/components/profile/FilaInterruptor';
 import { ESPACIO, MEDIDAS, TIPOGRAFIA } from '@/constants/theme';
 import { useTema } from '@/hooks/useTema';
@@ -35,7 +36,7 @@ export function FormularioDireccion({ inicial, yaEsPredeterminada, guardando, te
     <CampoTexto etiqueta="Celular del destinatario" valor={datos.telefono ?? ''} alCambiar={(v) => cambiar('telefono', v)} keyboardType="phone-pad" maxLength={9} placeholder="9 dígitos, empieza con 9" error={errores.telefono} editable={!guardando} />
     <CampoTexto etiqueta="Dirección" valor={datos.direccion} alCambiar={(v) => cambiar('direccion', v)} maxLength={300} error={errores.direccion} editable={!guardando} />
     <Text style={[styles.texto, { color: colores.tinta }]}>Zona o localidad de entrega</Text>
-    {cobertura.cargando ? <Text style={{ color: colores.textoSecundario }}>Consultando cobertura…</Text> : null}
+    {cobertura.cargando ? <IndicadorCarga texto="Consultando cobertura…" /> : null}
     {cobertura.error ? <><Text accessibilityRole="alert" style={{ color: colores.arcilla }}>{cobertura.error}</Text><BotonPrimario texto="Reintentar cobertura" variante="contorno" onPress={() => void cobertura.recargar()} /></> : null}
     {!cobertura.cargando && !cobertura.error && cobertura.zonas.length === 0 ? <Text style={{ color: colores.textoSecundario }}>Aún no hay zonas con reparto habilitado. Puedes elegir retiro en tienda si está disponible.</Text> : null}
     {cobertura.zonas.map((zona) => <Pressable key={zona.id} disabled={guardando} accessibilityRole="radio"

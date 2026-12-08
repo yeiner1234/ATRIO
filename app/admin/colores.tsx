@@ -6,6 +6,7 @@ import { FormularioColor } from '@/components/admin/FormularioColor';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ESPACIO, MEDIDAS, TIPOGRAFIA } from '@/constants/theme';
 import { useAdminColores } from '@/hooks/useAdminColores';
 import { useTema } from '@/hooks/useTema';
@@ -115,6 +116,8 @@ export default function PantallaColoresAdmin() {
             </Pressable>
           </View>
         ))}
+
+        {cargando && colores.length === 0 ? <IndicadorCarga /> : null}
 
         {!cargando && colores.length === 0 ? (
           <EstadoVacio titulo="Sin colores" descripcion="Crea el primero con el botón +." />

@@ -6,6 +6,7 @@ import { FormularioCampana } from '@/components/admin/FormularioCampana';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
 import { useAdminCampanas } from '@/hooks/useAdminCampanas';
 import { useCategorias } from '@/hooks/useCategorias';
@@ -145,6 +146,8 @@ export default function PantallaCampanasAdmin() {
             </Pressable>
           </View>
         ))}
+
+        {cargando && campanas.length === 0 ? <IndicadorCarga /> : null}
 
         {!cargando && campanas.length === 0 ? (
           <EstadoVacio

@@ -62,7 +62,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
             if (!cancelado && revisionActual === revisionSesion) {
               setUsuario(usuarioActual);
               setListo(true);
-              console.log('AUTH listo');
             }
           })
           .catch((err) => {

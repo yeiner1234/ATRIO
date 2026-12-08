@@ -53,6 +53,7 @@ export default function PantallaDetallePedido() {
   const [historial, setHistorial] = useState<CambioEstado[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cambiandoEstado, setCambiandoEstado] = useState(false);
 
   const cargarPedido = useCallback(() => {
     setCargando(true);
@@ -109,12 +110,16 @@ export default function PantallaDetallePedido() {
   }
 
   async function cambiarEstado(estado: EstadoPedido) {
-    if (!pedido) return;
+    if (!pedido || cambiandoEstado) return;
+    setCambiandoEstado(true);
     try {
       setPedido(await servicioPedidos.cambiarEstado(pedido.numero, estado));
       setHistorial(await servicioPedidos.obtenerHistorial(pedido.numero));
     } catch (err) {
       Alert.alert('No se pudo cambiar el estado', err instanceof Error ? err.message : '');
+      cargarPedido();
+    } finally {
+      setCambiandoEstado(false);
     }
   }
 
@@ -151,9 +156,11 @@ export default function PantallaDetallePedido() {
               {estadosPermitidos.map((estado) => (
                 <Pressable
                   key={estado}
-                  style={styles.opcionEstado}
+                  style={[styles.opcionEstado, cambiandoEstado && styles.opcionDeshabilitada]}
                   onPress={() => cambiarEstado(estado)}
+                  disabled={cambiandoEstado}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: cambiandoEstado }}
                 >
                   <Text style={styles.textoOpcionEstado}>{nombreEstadoPedido[estado]}</Text>
                 </Pressable>
@@ -204,7 +211,12 @@ export default function PantallaDetallePedido() {
         <ResumenCarrito resumen={pedido.resumen} envio={pedido.resumen.envio} />
 
         {clientePuedeCancelar ? (
-          <BotonPrimario texto="CANCELAR PEDIDO" variante="contorno" onPress={confirmarCancelacion} />
+          <BotonPrimario
+            texto="CANCELAR PEDIDO"
+            variante="contorno"
+            onPress={confirmarCancelacion}
+            cargando={cambiandoEstado}
+          />
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -245,6 +257,7 @@ const crearEstilos = (colores: Record<NombreColor, string>) => StyleSheet.create
     borderRadius: RADIO.chip,
     backgroundColor: colores.blanco,
   },
+  opcionDeshabilitada: { opacity: 0.5 },
   textoOpcionEstado: { fontFamily: TIPOGRAFIA.mono, fontSize: 12, color: colores.tinta },
   estado: {
     fontFamily: TIPOGRAFIA.mono,

@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
+import { IndicadorCarga } from '@/components/common/IndicadorCarga';
 import { ResumenCarrito } from '@/components/cart/ResumenCarrito';
 import { HojaPayPal } from '@/components/pago/HojaPayPal';
 import type { NombreColor } from '@/constants/colors';
@@ -44,12 +45,21 @@ export default function PantallaPago() {
   const puedePagar = metodoPago !== null;
   const conPayPal = metodoPago === 'tarjeta' || metodoPago === 'paypal';
 
+  if (!datosPago && validando) {
+    return (
+      <SafeAreaView style={styles.pantalla} edges={['top']}>
+        <EncabezadoPantalla titulo="Pago" conBotonVolver />
+        <IndicadorCarga texto="Verificando tu compra…" pantallaCompleta />
+      </SafeAreaView>
+    );
+  }
+
   if (!datosPago) {
     return (
       <SafeAreaView style={styles.pantalla} edges={['top']}>
         <EncabezadoPantalla titulo="Pago" conBotonVolver />
         <EstadoVacio
-          titulo={validando ? 'Verificando tu compra…' : 'Revisa tu checkout'}
+          titulo="Revisa tu checkout"
           descripcion={errorCheckout ?? 'Completa el checkout antes de elegir cómo pagar.'}
           textoBoton="IR AL CHECKOUT"
           alPresionarBoton={() => router.replace('/checkout')}

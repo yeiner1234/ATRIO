@@ -194,7 +194,9 @@ async function registrarPago(pedido: { id: string; numero: string }, aprobado: b
   const { error } = await servidor
     .from('pagos')
     .update({ estado: aprobado ? 'pagado' : 'fallido', referencia_externa: idPago })
-    .eq('pedido_id', pedido.id);
+    .eq('pedido_id', pedido.id)
+    // Solo cambia un pago sin cobrar para no tocar uno pagado o reembolsado
+    .in('estado', ['pendiente', 'fallido']);
   if (error) throw new Error(`No se pudo guardar el pago ${idPago} del pedido ${pedido.numero}.`);
 
   if (aprobado) {
