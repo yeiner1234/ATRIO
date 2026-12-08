@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
-import { CampoTexto } from '@/components/common/CampoTexto';
 import { EncabezadoPantalla } from '@/components/common/EncabezadoPantalla';
 import { EstadoVacio } from '@/components/common/EstadoVacio';
 import { ResumenCarrito } from '@/components/cart/ResumenCarrito';
-import { FormularioTarjeta, tarjetaVacia, tarjetaValida } from '@/components/pago/FormularioTarjeta';
+import { HojaPayPal } from '@/components/pago/HojaPayPal';
 import type { NombreColor } from '@/constants/colors';
 import { useTema } from '@/hooks/useTema';
 import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
@@ -17,7 +16,8 @@ import { useCarrito } from '@/hooks/useCarrito';
 import { useCheckout } from '@/hooks/useCheckout';
 import { useConfiguracion } from '@/hooks/useConfiguracion';
 import { servicioPedidos } from '@/services/servicioPedidos';
-import { servicioMercadoPago } from '@/services/servicioMercadoPago';
+import { SOLES_POR_DOLAR, servicioPayPal } from '@/services/servicioPayPal';
+import { formatearSoles } from '@/utils/moneda';
 import { metodosPago } from '@/data/metodosPago';
 import { servicioNotificaciones } from '@/services/servicioNotificaciones';
 import type { MetodoPago } from '@/types';
@@ -37,19 +37,12 @@ export default function PantallaPago() {
     metodosPago.some((opcion) => opcion.metodo === preferido) ? preferido : null,
   );
   const [pagando, setPagando] = useState(false);
-  const [celularYape, setCelularYape] = useState('');
-  const [codigoYape, setCodigoYape] = useState('');
-  const [tarjeta, setTarjeta] = useState(tarjetaVacia);
+  // Mientras hay un link la hoja de PayPal está abierta
+  const [urlPayPal, setUrlPayPal] = useState<string | null>(null);
+  const [numeroPorPagar, setNumeroPorPagar] = useState('');
 
-  // Yape pide el celular de 9 dígitos y el código de 6 dígitos de la app Yape
-  const pagoConYape = metodoPago === 'yape';
-  const celularValido = /^\d{9}$/.test(celularYape);
-  const codigoValido = /^\d{6}$/.test(codigoYape);
-  const puedePagar =
-    (metodoPago === 'yape' && celularValido && codigoValido) ||
-    (metodoPago === 'tarjeta' && tarjetaValida(tarjeta)) ||
-    metodoPago === 'mercado_pago' ||
-    metodoPago === 'contra_entrega';
+  const puedePagar = metodoPago !== null;
+  const conPayPal = metodoPago === 'tarjeta' || metodoPago === 'paypal';
 
   if (!datosPago) {
     return (
@@ -83,26 +76,19 @@ export default function PantallaPago() {
         totalEsperado: datosPago.resumen.total,
       });
       numeroCreado = numero;
-      if (metodoPago === 'tarjeta') {
-        await servicioMercadoPago.pagarConTarjeta(numero, tarjeta);
+      if (conPayPal) {
+        const url = await servicioPayPal.pedirPagina(numero, metodoPago === 'tarjeta');
+        // La compra sigue en alCerrarHojaPayPal cuando el cliente sale de la hoja
+        if (url) {
+          setNumeroPorPagar(numero);
+          setUrlPayPal(url);
+          return;
+        }
       }
-      if (metodoPago === 'yape') {
-        await servicioMercadoPago.pagarConYape(numero, celularYape, codigoYape);
-      }
-      if (metodoPago === 'mercado_pago') {
-        await servicioMercadoPago.pagarConMercadoPago(numero);
-      }
-      vaciarCarrito();
-      reiniciarCheckout();
-      void servicioNotificaciones.notificarPedidoRecibido(numero);
-      // Cierra Checkout y Pago: terminada la compra, "atrás" ya no vuelve a ellos.
-      router.dismissAll();
-      router.push({ pathname: '/confirmacion', params: { numero } });
+      terminarCompra(numero);
     } catch (error) {
       if (numeroCreado) {
-        vaciarCarrito(); reiniciarCheckout();
-        Alert.alert('Pedido pendiente de pago', (error as Error).message);
-        router.replace({ pathname: '/pedido/[numero]', params: { numero: numeroCreado } });
+        dejarPendiente(numeroCreado, error as Error);
       } else {
         Alert.alert('Revisa tu compra', (error as Error).message);
         void reintentarValidacion();
@@ -110,6 +96,37 @@ export default function PantallaPago() {
     } finally {
       setPagando(false);
     }
+  }
+
+  // Al cerrar la hoja se pregunta si el cliente pagó
+  async function alCerrarHojaPayPal() {
+    setUrlPayPal(null);
+    setPagando(true);
+    try {
+      await servicioPayPal.revisarPago(numeroPorPagar);
+      terminarCompra(numeroPorPagar);
+    } catch (error) {
+      dejarPendiente(numeroPorPagar, error as Error);
+    } finally {
+      setPagando(false);
+    }
+  }
+
+  function terminarCompra(numero: string) {
+    vaciarCarrito();
+    reiniciarCheckout();
+    void servicioNotificaciones.notificarPedidoRecibido(numero);
+    // Cierra Checkout y Pago para que atrás ya no vuelva a ellos
+    router.dismissAll();
+    router.push({ pathname: '/confirmacion', params: { numero } });
+  }
+
+  // El pedido ya existe pero no se pagó y se puede pagar después desde su detalle
+  function dejarPendiente(numero: string, error: Error) {
+    vaciarCarrito();
+    reiniciarCheckout();
+    Alert.alert('Pedido pendiente de pago', error.message);
+    router.replace({ pathname: '/pedido/[numero]', params: { numero } });
   }
 
   return (
@@ -143,39 +160,12 @@ export default function PantallaPago() {
           })}
         </View>
 
-        {metodoPago === 'tarjeta' ? (
-          <View style={styles.seccion}>
-            <Text style={styles.tituloSeccion}>TARJETA</Text>
-            <FormularioTarjeta tarjeta={tarjeta} alCambiar={setTarjeta} />
-          </View>
-        ) : null}
-
-        {pagoConYape ? (
-          <View style={styles.seccion}>
-            <Text style={styles.tituloSeccion}>YAPE</Text>
-            <CampoTexto
-              etiqueta="CELULAR"
-              valor={celularYape}
-              alCambiar={setCelularYape}
-              placeholder="987654321"
-              maxLength={9}
-              keyboardType="number-pad"
-              error={celularYape && !celularValido ? 'El celular tiene 9 dígitos.' : undefined}
-            />
-            <CampoTexto
-              etiqueta="CÓDIGO DE APROBACIÓN"
-              valor={codigoYape}
-              alCambiar={setCodigoYape}
-              placeholder="123456"
-              maxLength={6}
-              keyboardType="number-pad"
-              error={codigoYape && !codigoValido ? 'El código tiene 6 dígitos.' : undefined}
-            />
-            <Text style={styles.descripcionOpcion}>Lo encuentras en tu app Yape, en el menú.</Text>
-          </View>
-        ) : null}
-
-        <ResumenCarrito resumen={datosPago.resumen} envio={datosPago.resumen.envio} />
+        <View style={styles.seccion}>
+          <ResumenCarrito resumen={datosPago.resumen} envio={datosPago.resumen.envio} />
+          {conPayPal ? (
+            <Text style={styles.dolares}>≈ USD {(datosPago.resumen.total / SOLES_POR_DOLAR).toFixed(2)}</Text>
+          ) : null}
+        </View>
       </ScrollView>
 
       <View style={[styles.barraInferior, { paddingBottom: insets.bottom + ESPACIO.md }]}>
@@ -186,6 +176,12 @@ export default function PantallaPago() {
           cargando={pagando}
         />
       </View>
+
+      <HojaPayPal
+        urlPago={urlPayPal}
+        titulo={`Pagar ${formatearSoles(datosPago.resumen.total)}`}
+        alCerrar={alCerrarHojaPayPal}
+      />
     </SafeAreaView>
   );
 }
@@ -221,6 +217,7 @@ const crearEstilos = (colores: Record<NombreColor, string>) => StyleSheet.create
   textosOpcion: { flex: 1, gap: 2 },
   nombreOpcion: { fontFamily: TIPOGRAFIA.titulo, fontSize: 14, color: colores.tinta },
   descripcionOpcion: { fontFamily: TIPOGRAFIA.mono, fontSize: 11, color: colores.textoSecundario },
+  dolares: { alignSelf: 'flex-end', fontFamily: TIPOGRAFIA.mono, fontSize: 12, color: colores.textoSecundario },
   barraInferior: {
     paddingHorizontal: MEDIDAS.margenLateral,
     paddingTop: ESPACIO.md,

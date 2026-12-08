@@ -4,16 +4,21 @@
 // En modo prueba Mercado Pago pide un token distinto para cada método
 // En producción MP_ACCESS_TOKEN y MP_ACCESS_TOKEN_YAPE tienen el mismo valor
 // Mercado Pago abre su página y usa MP_ACCESS_TOKEN_CHECKOUT del vendedor de prueba
+// PayPal abre su página y cobra en dólares con PAYPAL_CLIENT_ID y PAYPAL_SECRET
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CORS_HEADERS } from '../_shared/cors.ts';
 
+// PayPal no cobra en soles
+const SOLES_POR_DOLAR = 3.75;
+
 interface Solicitud {
   numero: string;
-  metodo: 'tarjeta' | 'yape' | 'mercado_pago';
+  metodo: 'tarjeta' | 'yape' | 'mercado_pago' | 'paypal';
   token?: string;
   urlRetorno?: string;
   revisar?: boolean;
+  conTarjeta?: boolean;
   tipoTarjeta?: string;
   emisor?: string;
   dni?: string;
@@ -77,6 +82,110 @@ async function buscarPagoAprobado(pedido: { numero: string; total: number }) {
   });
 }
 
+// PayPal pide un permiso temporal antes de cada operación
+async function permisoDePayPal() {
+  const credenciales = btoa(`${Deno.env.get('PAYPAL_CLIENT_ID')}:${Deno.env.get('PAYPAL_SECRET')}`);
+  const res = await fetch(`${Deno.env.get('PAYPAL_API_URL')}/v1/oauth2/token`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${credenciales}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: 'grant_type=client_credentials',
+  });
+  const datos = await res.json();
+  if (!res.ok) {
+    throw new Error('PayPal no aceptó las credenciales.');
+  }
+  return datos.access_token;
+}
+
+// Crea la orden de PayPal y devuelve su id y el link donde el cliente paga
+// Con tarjeta la página abre directo el formulario de tarjeta y si no abre el inicio de sesión
+async function crearOrdenDePayPal(pedido: { numero: string; total: number }, urlRetorno: string, conTarjeta: boolean) {
+  const dolares = (pedido.total / SOLES_POR_DOLAR).toFixed(2);
+  let paginaInicial = 'LOGIN';
+  if (conTarjeta) {
+    paginaInicial = 'GUEST_CHECKOUT';
+  }
+
+  const res = await fetch(`${Deno.env.get('PAYPAL_API_URL')}/v2/checkout/orders`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${await permisoDePayPal()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      intent: 'CAPTURE',
+      purchase_units: [
+        {
+          reference_id: pedido.numero,
+          description: `Pedido ${pedido.numero}`,
+          amount: { currency_code: 'USD', value: dolares },
+        },
+      ],
+      payment_source: {
+        paypal: {
+          experience_context: {
+            brand_name: 'ATRIO',
+            user_action: 'PAY_NOW',
+            shipping_preference: 'NO_SHIPPING',
+            landing_page: paginaInicial,
+            return_url: urlRetorno,
+            cancel_url: urlRetorno,
+          },
+        },
+      },
+    }),
+  });
+  const datos = await res.json();
+  if (!res.ok) {
+    throw new Error('PayPal no creó la orden.');
+  }
+  const linkDePago = datos.links.find((link: { rel: string; href: string }) => link.rel === 'payer-action');
+  return { idOrden: datos.id, urlPago: linkDePago.href };
+}
+
+// Cobra la orden si el cliente ya la aprobó en PayPal
+// Devuelve el id del cobro o null si todavía no hay cobro
+async function cobrarOrdenDePayPal(idOrden: string) {
+  const permiso = await permisoDePayPal();
+  const urlOrden = `${Deno.env.get('PAYPAL_API_URL')}/v2/checkout/orders/${idOrden}`;
+
+  const resConsulta = await fetch(urlOrden, {
+    headers: { Authorization: `Bearer ${permiso}` },
+  });
+  let orden = await resConsulta.json();
+  if (!resConsulta.ok) {
+    return null;
+  }
+
+  // APPROVED quiere decir que el cliente aceptó pero falta cobrar
+  if (orden.status === 'APPROVED') {
+    const resCobro = await fetch(`${urlOrden}/capture`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${permiso}`,
+        'Content-Type': 'application/json',
+      },
+    });
+    orden = await resCobro.json();
+    if (!resCobro.ok) {
+      return null;
+    }
+  }
+
+  // COMPLETED quiere decir que el dinero ya se cobró
+  if (orden.status !== 'COMPLETED') {
+    return null;
+  }
+  const cobro = orden.purchase_units[0].payments.captures[0];
+  if (cobro.status !== 'COMPLETED') {
+    return null;
+  }
+  return cobro.id;
+}
+
 // Guarda el resultado de un pago aprobado o rechazado
 // Usa la clave de servicio porque el cliente no puede cambiar pagos ni estados
 // Si la base falla lanza el error porque el cobro ya se hizo
@@ -106,8 +215,8 @@ async function registrarPago(pedido: { id: string; numero: string }, aprobado: b
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
 
-  const { numero, metodo, token, urlRetorno, revisar, tipoTarjeta, emisor, dni } = (await req.json()) as Solicitud;
-  if (metodo !== 'tarjeta' && metodo !== 'yape' && metodo !== 'mercado_pago') {
+  const { numero, metodo, token, urlRetorno, revisar, conTarjeta, tipoTarjeta, emisor, dni } = (await req.json()) as Solicitud;
+  if (metodo !== 'tarjeta' && metodo !== 'yape' && metodo !== 'mercado_pago' && metodo !== 'paypal') {
     return respuesta({ error: 'Método de pago inválido.' }, 400);
   }
 
@@ -137,6 +246,42 @@ Deno.serve(async (req) => {
       if (revisar) return respuesta({ aprobado: false });
       const urlPago = await crearPaginaDePago(pedido, urlRetorno!);
       return respuesta({ urlPago });
+    } catch (error) {
+      return respuesta({ error: (error as Error).message }, 502);
+    }
+  }
+
+  if (metodo === 'paypal') {
+    try {
+      // La orden anterior del pedido está guardada en referencia_externa
+      const servidor = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+      const { data: pagoGuardado } = await servidor
+        .from('pagos')
+        .select('referencia_externa')
+        .eq('pedido_id', pedido.id)
+        .single();
+
+      // Si el cliente ya aprobó la orden se cobra y no se abre otra
+      if (pagoGuardado && pagoGuardado.referencia_externa) {
+        const idCobro = await cobrarOrdenDePayPal(pagoGuardado.referencia_externa);
+        if (idCobro) {
+          await registrarPago(pedido, true, idCobro);
+          return respuesta({ aprobado: true });
+        }
+      }
+      if (revisar) {
+        return respuesta({ aprobado: false });
+      }
+
+      const orden = await crearOrdenDePayPal(pedido, String(urlRetorno), conTarjeta === true);
+      const { error } = await servidor
+        .from('pagos')
+        .update({ referencia_externa: orden.idOrden })
+        .eq('pedido_id', pedido.id);
+      if (error) {
+        throw new Error('No se pudo guardar la orden de PayPal.');
+      }
+      return respuesta({ urlPago: orden.urlPago });
     } catch (error) {
       return respuesta({ error: (error as Error).message }, 502);
     }
