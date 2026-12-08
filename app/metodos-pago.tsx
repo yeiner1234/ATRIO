@@ -43,7 +43,6 @@ export default function PantallaMetodosPago() {
             </Pressable>
           );
         })}
-        <Text style={styles.detalle}>Los pagos con tarjeta y Yape se procesan con Mercado Pago.</Text>
       </ScrollView>
     </SafeAreaView>
   );
