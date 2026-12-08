@@ -291,10 +291,31 @@ export const servicioPedidos = {
     return actualizado;
   },
 
-  // El admin marca que ya devolvió el dinero a mano en efectivo o desde el panel de Mercado Pago
+  // El admin marca que ya devolvió el dinero a mano en efectivo o desde el panel de PayPal o Mercado Pago
   async marcarReembolsado(numero: string): Promise<void> {
     const { error } = await requerirSupabase().rpc('marcar_pago_reembolsado', { p_numero: numero });
     if (error) throw new Error(error.message);
+  },
+
+  // Devuelve el dinero de un pago por reembolsar y solo lo usa el administrador
+  async reembolsar(numero: string): Promise<void> {
+    const { data, error } = await requerirSupabase().functions.invoke('reembolsar-pago', { body: { numero } });
+    if (error) {
+      // Si la función respondió con un mensaje se muestra ese mensaje
+      let mensaje = 'No se pudo hacer el reembolso.';
+      try {
+        const detalle = await error.context.json();
+        if (detalle.error) {
+          mensaje = detalle.error;
+        }
+      } catch {
+        // La respuesta no traía un mensaje y queda el general
+      }
+      throw new Error(mensaje);
+    }
+    if (!data || !data.reembolsado) {
+      throw new Error('No se pudo hacer el reembolso.');
+    }
   },
 
   // Única forma de confirmar una compra: todo (validar stock, crear pedido,

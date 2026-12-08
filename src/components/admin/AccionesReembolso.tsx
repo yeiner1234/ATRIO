@@ -4,7 +4,6 @@ import { BotonPrimario } from '@/components/common/BotonPrimario';
 import type { NombreColor } from '@/constants/colors';
 import { ESPACIO, TIPOGRAFIA } from '@/constants/theme';
 import { useTema } from '@/hooks/useTema';
-import { servicioMercadoPago } from '@/services/servicioMercadoPago';
 import { servicioPedidos } from '@/services/servicioPedidos';
 import type { MetodoPago } from '@/types';
 import { formatearSoles } from '@/utils/moneda';
@@ -17,8 +16,8 @@ interface PropiedadesAccionesReembolso {
 }
 
 // Botones del admin para un pago por reembolsar y cada uno pide confirmación
-// Reembolsar devuelve el dinero de tarjeta o Yape por Mercado Pago
-// Devuelto en Mercado Pago marca un pago que se devolvió desde su panel
+// Reembolsar devuelve el dinero por PayPal o por Mercado Pago en los pedidos antiguos
+// Devuelto desde el panel marca un pago que se devolvió desde el panel de PayPal o Mercado Pago
 // El efectivo de contra entrega se devuelve en persona y luego se marca aquí
 export function AccionesReembolso({ numero, metodoPago, total, alTerminar }: PropiedadesAccionesReembolso) {
   const { colores } = useTema();
@@ -48,14 +47,14 @@ export function AccionesReembolso({ numero, metodoPago, total, alTerminar }: Pro
   const reembolsar = () =>
     confirmar(
       'Reembolsar',
-      `¿Seguro? Se devolverán ${monto} al cliente por Mercado Pago. No se puede deshacer.`,
-      () => servicioMercadoPago.reembolsar(numero),
+      `¿Seguro? Se devolverán ${monto} al cliente. No se puede deshacer.`,
+      () => servicioPedidos.reembolsar(numero),
     );
 
   const marcarDevueltoEnPanel = () =>
     confirmar(
-      'Devuelto en Mercado Pago',
-      'Acepta solo si ya devolviste el dinero desde el panel de Mercado Pago. ATRIO no lo comprobará.',
+      'Devuelto desde el panel',
+      'Acepta solo si ya devolviste el dinero desde el panel de PayPal o Mercado Pago. ATRIO no lo comprobará.',
       () => servicioPedidos.marcarReembolsado(numero),
     );
 
@@ -74,9 +73,9 @@ export function AccionesReembolso({ numero, metodoPago, total, alTerminar }: Pro
       ) : (
         <BotonPrimario texto="REEMBOLSAR" onPress={reembolsar} cargando={procesando} />
       )}
-      {metodoPago === 'tarjeta' ? (
+      {metodoPago !== 'contra_entrega' ? (
         <BotonPrimario
-          texto="DEVUELTO EN MERCADO PAGO"
+          texto="DEVUELTO DESDE EL PANEL"
           variante="contorno"
           onPress={marcarDevueltoEnPanel}
           deshabilitado={procesando}
