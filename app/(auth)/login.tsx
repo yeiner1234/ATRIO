@@ -35,6 +35,7 @@ export default function PantallaInicioSesion() {
     actualizarCorreo,
     actualizarContrasena,
     enviar,
+    iniciarSesionConGoogle,
     iniciarSesionBiometrica,
   } = useInicioSesion();
 
@@ -161,20 +162,24 @@ export default function PantallaInicioSesion() {
 
             <View style={estilos.proveedores}>
               <Pressable
-                style={estilos.proveedor}
-                onPress={() => {
-                }}
+                style={({ pressed }) => [
+                  estilos.proveedor,
+                  pressed && !cargando && !bloqueado ? estilos.proveedorPresionado : null,
+                  (cargando || bloqueado) ? estilos.proveedorInactivo : null,
+                ]}
+                onPress={() => void iniciarSesionConGoogle()}
+                disabled={cargando || bloqueado}
                 accessibilityRole="button"
+                accessibilityLabel="Continuar con Google"
               >
-                <Text style={estilos.proveedorTexto}>Google</Text>
-              </Pressable>
-              <Pressable
-                style={estilos.proveedor}
-                onPress={() => {
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={estilos.proveedorTexto}>Apple</Text>
+                {cargando ? (
+                  <ActivityIndicator color={COLORS.tinta} />
+                ) : (
+                  <>
+                    <Ionicons name="logo-google" size={17} color={COLORS.tinta} />
+                    <Text style={estilos.proveedorTexto}>CONTINUAR CON GOOGLE</Text>
+                  </>
+                )}
               </Pressable>
             </View>
           </View>
@@ -327,21 +332,25 @@ const crearEstilos = (COLORS: Paleta) =>
   proveedores: {
     marginTop: 20,
     flexDirection: 'row',
-    gap: 10,
   },
   proveedor: {
-    flex: 1,
+    width: '100%',
     height: 48,
     borderRadius: 8,
     backgroundColor: COLORS.blanco,
     borderWidth: 1,
     borderColor: COLORS.tinta14,
+    flexDirection: 'row',
+    gap: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  proveedorPresionado: { backgroundColor: COLORS.tinta14 },
+  proveedorInactivo: { opacity: 0.5 },
   proveedorTexto: {
     fontFamily: 'Archivo_500Medium',
-    fontSize: 12,
+    fontSize: 11,
+    letterSpacing: 0.5,
     color: COLORS.tinta,
   },
 

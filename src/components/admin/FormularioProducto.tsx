@@ -50,6 +50,7 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
     agregarImagenDesdeGaleria,
     agregarImagenDesdeCamara,
     accionImagen,
+    etapaImagen,
     cargandoImagen,
     errorImagen,
     eliminarImagen,
@@ -65,9 +66,20 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
     numeroATexto(generales.precioAnterior),
   );
 
+  const confirmarFotoConConsejo = () => {
+    Alert.alert(
+      'Antes de tomar la foto',
+      'Extiende la prenda completa, céntrala y usa buena luz con un fondo sencillo.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Abrir cámara', onPress: agregarImagenDesdeCamara },
+      ],
+    );
+  };
+
   const abrirOpcionesImagen = () => {
     Alert.alert('Foto del producto', 'Selecciona una opción', [
-      { text: 'Tomar foto', onPress: agregarImagenDesdeCamara },
+      { text: 'Tomar foto', onPress: confirmarFotoConConsejo },
       { text: 'Elegir de galería', onPress: agregarImagenDesdeGaleria },
       { text: 'Cancelar', style: 'cancel' },
     ]);
@@ -284,6 +296,9 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
         Toma una foto o elígela de la galería. Se sube a la nube automáticamente para que se vea en
         todos los dispositivos.
       </Text>
+      <Text style={[styles.notaFotos, { color: tema.textoSecundario }]}>
+        Para que se vea mejor: extiende la prenda, céntrala, usa buena luz y un fondo sencillo.
+      </Text>
 
       {imagenes.length > 0 ? (
         <View style={styles.grillaImagenes}>
@@ -347,7 +362,9 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
           >
             <Ionicons name="image-outline" size={18} color={tema.tinta} />
             <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
-              {accionImagen === 'galeria' ? 'ABRIENDO GALERÍA…' : 'ELEGIR FOTO DE LA GALERÍA'}
+              {accionImagen === 'galeria'
+                ? etapaImagen === 'subiendo' ? 'SUBIENDO FOTO…' : 'ABRIENDO GALERÍA…'
+                : 'ELEGIR FOTO DE LA GALERÍA'}
             </Text>
           </Pressable>
           <Pressable
@@ -359,7 +376,9 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
           >
             <Ionicons name="camera-outline" size={18} color={tema.tinta} />
             <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
-              {accionImagen === 'camara' ? 'ABRIENDO CÁMARA…' : 'TOMAR FOTO CON LA CÁMARA'}
+              {accionImagen === 'camara'
+                ? etapaImagen === 'subiendo' ? 'SUBIENDO FOTO…' : 'ABRIENDO CÁMARA…'
+                : 'TOMAR FOTO CON LA CÁMARA'}
             </Text>
           </Pressable>
         </>
@@ -373,7 +392,11 @@ export function FormularioProducto({ producto, categorias }: PropiedadesFormular
         >
           <Ionicons name="camera-outline" size={18} color={tema.tinta} />
           <Text style={[styles.textoBotonGaleria, { color: tema.tinta }]}>
-            {cargandoImagen ? 'PROCESANDO FOTO…' : 'AGREGAR FOTO'}
+            {cargandoImagen
+              ? etapaImagen === 'subiendo'
+                ? 'SUBIENDO FOTO…'
+                : accionImagen === 'camara' ? 'ABRIENDO CÁMARA…' : 'ABRIENDO GALERÍA…'
+              : 'AGREGAR FOTO'}
           </Text>
         </Pressable>
       )}

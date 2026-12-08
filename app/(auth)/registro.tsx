@@ -16,6 +16,7 @@ import { useTema } from '@/hooks/useTema';
 import type { Paleta } from '@/constants/coloresOscuro';
 import { useAuth } from '@/context/AuthContext';
 import { ErrorConfirmacionPendiente, ErrorCorreoRegistrado } from '@/services/servicioAutenticacion';
+import { validarNombreCompleto } from '@/utils/perfil';
 
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -37,7 +38,8 @@ export default function PantallaRegistro() {
     const nombreLimpio = nombre.trim();
     const emailLimpio = email.trim();
     const celularLimpio = celular.replace(/\D/g, '');
-    if (nombreLimpio.length < 2) return setMensaje('Escribe tu nombre completo.');
+    const errorNombre = validarNombreCompleto(nombreLimpio);
+    if (errorNombre) return setMensaje(errorNombre);
     if (!CORREO_VALIDO.test(emailLimpio)) return setMensaje('Ingresa un correo válido.');
     if (celularLimpio.length < 7 || celularLimpio.length > 15) {
       return setMensaje('Ingresa un número de celular válido.');
@@ -73,10 +75,11 @@ export default function PantallaRegistro() {
         >
           <Text style={styles.marca}>ATRIO</Text>
           <Text style={styles.titulo}>Crea tu cuenta</Text>
-          <Text style={styles.subtitulo}>Tus datos se guardarán en este dispositivo.</Text>
+          <Text style={styles.subtitulo}>Tus datos se guardarán de forma segura en tu cuenta.</Text>
           {mensaje ? <Text style={styles.mensaje} accessibilityLiveRegion="polite">{mensaje}</Text> : null}
           <Text style={styles.etiqueta}>NOMBRE</Text>
-          <TextInput style={styles.entrada} value={nombre} onChangeText={setNombre} placeholder="Tu nombre" placeholderTextColor={COLORS.tinta35} autoCapitalize="words" autoComplete="name" editable={!cargando} />
+          <TextInput style={styles.entrada} value={nombre} onChangeText={setNombre} placeholder="María Pérez" placeholderTextColor={COLORS.tinta35} autoCapitalize="words" autoComplete="name" editable={!cargando} />
+          <Text style={styles.ayudaNombre}>Escribe tu nombre y al menos un apellido.</Text>
           <Text style={styles.etiqueta}>CORREO</Text>
           <TextInput style={styles.entrada} value={email} onChangeText={setEmail} placeholder="tu@correo.com" placeholderTextColor={COLORS.tinta35} keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!cargando} />
           <Text style={styles.etiqueta}>CELULAR</Text>
@@ -108,6 +111,7 @@ const crearEstilos = (COLORS: Paleta) =>
   mensaje: { marginBottom: 14, padding: 12, borderRadius: 6, backgroundColor: COLORS.arcilla10, fontFamily: 'Archivo_500Medium', fontSize: 12, lineHeight: 17, color: COLORS.arcilla },
   etiqueta: { marginTop: 12, marginBottom: 6, fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 9.5, color: COLORS.tinta50 },
   entrada: { height: 50, paddingHorizontal: 14, borderWidth: 1, borderColor: COLORS.tinta14, borderRadius: 8, backgroundColor: COLORS.blanco, fontFamily: 'Archivo_400Regular', fontSize: 14, color: COLORS.tinta },
+  ayudaNombre: { marginTop: 5, fontFamily: 'Archivo_400Regular', fontSize: 11, color: COLORS.textoSecundario },
   boton: { height: 54, marginTop: 24, borderRadius: 8, backgroundColor: COLORS.tinta, alignItems: 'center', justifyContent: 'center' },
   presionado: { backgroundColor: COLORS.arcilla },
   botonTexto: { fontFamily: 'Archivo_600SemiBold', fontSize: 13, color: COLORS.papel },

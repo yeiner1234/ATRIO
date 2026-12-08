@@ -50,6 +50,7 @@ export function useFormularioProducto(productoExistente?: Producto) {
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [accionImagen, setAccionImagen] = useState<'galeria' | 'camara' | null>(null);
+  const [etapaImagen, setEtapaImagen] = useState<'seleccionando' | 'subiendo' | null>(null);
   const [errorImagen, setErrorImagen] = useState<string | null>(null);
   const [coloresDisponibles, setColoresDisponibles] = useState<ColorProducto[]>([]);
   const [cargandoColores, setCargandoColores] = useState(true);
@@ -133,6 +134,7 @@ export function useFormularioProducto(productoExistente?: Producto) {
   const agregarImagen = async (origen: 'galeria' | 'camara') => {
     setErrorImagen(null);
     setAccionImagen(origen);
+    setEtapaImagen('seleccionando');
     try {
       if (origen === 'galeria') {
         const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -163,12 +165,14 @@ export function useFormularioProducto(productoExistente?: Producto) {
       if (resultado.canceled) return;
       const activo = resultado.assets[0];
       if (!activo?.uri) return;
+      setEtapaImagen('subiendo');
       const url = await servicioProductos.subirImagen(activo.uri, activo.mimeType ?? 'image/jpeg');
       setImagenes((previo) => [...previo, url]);
     } catch {
       setErrorImagen('No se pudo subir la imagen. Intenta de nuevo.');
     } finally {
       setAccionImagen(null);
+      setEtapaImagen(null);
     }
   };
 
@@ -256,6 +260,7 @@ export function useFormularioProducto(productoExistente?: Producto) {
     agregarImagenDesdeGaleria,
     agregarImagenDesdeCamara,
     accionImagen,
+    etapaImagen,
     cargandoImagen: accionImagen !== null,
     errorImagen,
     eliminarImagen,
