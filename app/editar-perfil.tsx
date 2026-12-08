@@ -29,6 +29,9 @@ export default function PantallaEditarPerfil() {
               maxLength={80}
               editable={!guardando}
             />
+            <Text style={[styles.nota, { color: colores.textoSecundario }]}>
+              Escribe tu nombre y al menos un apellido.
+            </Text>
             <CampoTexto
               etiqueta="CELULAR"
               valor={celular}

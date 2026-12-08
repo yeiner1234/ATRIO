@@ -19,6 +19,7 @@ interface AuthContexto {
   usuario: Usuario | null;
   listo: boolean;
   iniciarSesion: (email: string, contrasena: string) => Promise<Usuario>;
+  iniciarSesionGoogle: () => Promise<Usuario | null>;
   iniciarSesionBiometrica: () => Promise<Usuario>;
   registrar: (datos: {
     nombre: string;
@@ -87,6 +88,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return usuarioAutenticado;
   }, []);
 
+  const iniciarSesionGoogle = useCallback(async () => {
+    const usuarioAutenticado = await servicioAutenticacion.iniciarSesionGoogle();
+    if (usuarioAutenticado) setUsuario(usuarioAutenticado);
+    return usuarioAutenticado;
+  }, []);
+
   const iniciarSesionBiometrica = useCallback(async () => {
     const usuarioAutenticado = await servicioAutenticacion.iniciarSesionBiometrica();
     setUsuario(usuarioAutenticado);
@@ -123,7 +130,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [usuario]);
 
   return (
-    <ContextoAuth.Provider value={{ usuario, listo, iniciarSesion, iniciarSesionBiometrica, registrar, cerrarSesion, eliminarCuenta, actualizarPerfil }}>
+    <ContextoAuth.Provider value={{ usuario, listo, iniciarSesion, iniciarSesionGoogle, iniciarSesionBiometrica, registrar, cerrarSesion, eliminarCuenta, actualizarPerfil }}>
       {children}
     </ContextoAuth.Provider>
   );

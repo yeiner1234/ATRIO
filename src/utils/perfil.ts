@@ -8,8 +8,21 @@ export interface ErroresPerfil {
   celular?: string;
 }
 
+export function validarNombreCompleto(valor: string): string | null {
+  const nombre = valor.trim().replace(/\s+/g, ' ');
+  if (nombre.length < 2) return 'Escribe tu nombre y al menos un apellido.';
+  if (nombre.length > 80) return 'El nombre es demasiado largo (máximo 80 caracteres).';
+
+  const partes = nombre.split(' ');
+  if (partes.length < 2) return 'Escribe tu nombre y al menos un apellido.';
+  if (partes.some((parte) => !/^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u.test(parte))) {
+    return 'Usa letras en tu nombre; se permiten espacios, guiones y apóstrofes.';
+  }
+  return null;
+}
+
 // Mismas reglas que el registro (app/(auth)/registro.tsx): nombre de al menos
-// 2 caracteres y celular de 7 a 15 dígitos. El celular se guarda solo con dígitos.
+// nombre y apellido, y celular de 7 a 15 dígitos. El celular se guarda solo con dígitos.
 export function validarDatosPerfil(
   entrada: DatosPerfil,
 ): { datos: DatosPerfil } | { errores: ErroresPerfil } {
@@ -17,8 +30,8 @@ export function validarDatosPerfil(
   const celular = entrada.celular.replace(/\D/g, '');
   const errores: ErroresPerfil = {};
 
-  if (nombre.length < 2) errores.nombre = 'Escribe tu nombre completo.';
-  else if (nombre.length > 80) errores.nombre = 'El nombre es demasiado largo (máximo 80 caracteres).';
+  const errorNombre = validarNombreCompleto(nombre);
+  if (errorNombre) errores.nombre = errorNombre;
 
   if (celular.length < 7 || celular.length > 15) errores.celular = 'Ingresa un número de celular válido.';
 

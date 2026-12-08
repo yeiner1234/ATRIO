@@ -22,11 +22,12 @@ interface EstadoInicioSesion {
   actualizarCorreo: (valor: string) => void;
   actualizarContrasena: (valor: string) => void;
   enviar: () => Promise<void>;
+  iniciarSesionConGoogle: () => Promise<void>;
   iniciarSesionBiometrica: () => Promise<void>;
 }
 
 export function useInicioSesion(): EstadoInicioSesion {
-  const { iniciarSesion, iniciarSesionBiometrica } = useAuth();
+  const { iniciarSesion, iniciarSesionGoogle, iniciarSesionBiometrica } = useAuth();
   const { preferencias, hidratado } = useConfiguracion();
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
@@ -165,6 +166,25 @@ export function useInicioSesion(): EstadoInicioSesion {
     }
   }, [cargando, bloqueado, correo, contrasena, intentos, iniciarSesion]);
 
+  const iniciarSesionConGoogle = useCallback(async () => {
+    if (cargando || bloqueado) return;
+    setCargando(true);
+    setMensajeError(null);
+    try {
+      const usuario = await iniciarSesionGoogle();
+      if (!usuario) return;
+      await servicioAlmacenamiento.eliminarDato(CLAVES_ALMACENAMIENTO.intentosInicioSesion);
+      await servicioAlmacenamiento.eliminarDato(CLAVES_ALMACENAMIENTO.bloqueoInicioSesion);
+      setIntentos(0);
+      router.replace(usuario.rol === 'administrador' ? '/admin' : '/(tabs)');
+    } catch (error) {
+      console.error('useInicioSesion: no se pudo iniciar sesión con Google.', error);
+      setMensajeError('No se pudo continuar con Google. Verifica que esté configurado en Supabase.');
+    } finally {
+      setCargando(false);
+    }
+  }, [bloqueado, cargando, iniciarSesionGoogle]);
+
   const iniciarSesionConBiometria = useCallback(async () => {
     if (cargando || bloqueado || !biometriaActiva) return;
     setCargando(true);
@@ -205,6 +225,7 @@ export function useInicioSesion(): EstadoInicioSesion {
     actualizarCorreo,
     actualizarContrasena,
     enviar,
+    iniciarSesionConGoogle,
     iniciarSesionBiometrica: iniciarSesionConBiometria,
   };
 }

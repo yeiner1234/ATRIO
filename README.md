@@ -58,6 +58,10 @@ Escanea el código QR con Expo Go o abre el proyecto en un emulador.
 | `MP_ACCESS_TOKEN`, `MP_ACCESS_TOKEN_YAPE` | `crear-pago` y `webhook-mercadopago` |
 | `MP_WEBHOOK_SECRET` | `webhook-mercadopago` (verifica la firma de Mercado Pago) |
 
+## Inicio de sesión con Google
+
+En Supabase, habilita Google en **Authentication → Providers** y configura allí el OAuth Client ID y Client Secret creados en Google Cloud. Registra en Google la URL de callback que muestra Supabase. En **Authentication → URL Configuration**, permite `atrio://auth/callback`; para probar con Expo Go, añade también la URL de retorno que genere ese entorno. Despliega la migración `20261208000000_google_oauth_nombre_perfil.sql` (`supabase db push`) para guardar en el perfil el nombre que entrega Google.
+
 ## Scripts
 
 | Comando | Qué hace |

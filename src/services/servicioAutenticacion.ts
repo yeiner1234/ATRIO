@@ -1,8 +1,13 @@
 import { FunctionsHttpError, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { supabase } from '@/lib/supabase';
 import { servicioBiometria } from './servicioBiometria';
 import { CLAVES_ALMACENAMIENTO, servicioAlmacenamiento } from './storageService';
 import type { RolUsuario, Usuario } from '@/types/Usuario';
+import { validarNombreCompleto } from '@/utils/perfil';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export class ErrorCredencialesInvalidas extends Error {}
 export class ErrorCorreoRegistrado extends Error {}
@@ -110,12 +115,15 @@ export const servicioAutenticacion = {
     celular: string;
     contrasena: string;
   }): Promise<Usuario> {
+    const nombre = datos.nombre.trim().replace(/\s+/g, ' ');
+    const errorNombre = validarNombreCompleto(nombre);
+    if (errorNombre) throw new Error(errorNombre);
     const cliente = requerirSupabase();
     const correo = datos.email.trim().toLowerCase();
     const { data, error } = await cliente.auth.signUp({
       email: correo,
       password: datos.contrasena,
-      options: { data: { nombre: datos.nombre, celular: datos.celular } },
+      options: { data: { nombre, celular: datos.celular } },
     });
     if (error) throw error;
     if (!data.user) throw new Error('No se pudo crear la cuenta.');
@@ -139,6 +147,58 @@ export const servicioAutenticacion = {
 
     const perfil = await obtenerPerfil(cliente, data.user.id);
     return construirUsuario(data.user.id, data.user.email ?? correo, perfil);
+  },
+
+  async iniciarSesionGoogle(): Promise<Usuario | null> {
+    const cliente = requerirSupabase();
+    const redirectTo = Linking.createURL('auth/callback');
+    const { data, error } = await cliente.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, skipBrowserRedirect: true },
+    });
+    if (error) throw error;
+    if (!data.url) throw new Error('Supabase no devolvió la dirección de inicio de sesión de Google.');
+
+    const resultado = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (resultado.type !== 'success') return null;
+
+    const callback = new URL(resultado.url);
+    const fragmento = new URLSearchParams(callback.hash.replace(/^#/, ''));
+    const errorOAuth =
+      callback.searchParams.get('error_description') ??
+      callback.searchParams.get('error') ??
+      fragmento.get('error_description') ??
+      fragmento.get('error');
+    if (errorOAuth) throw new Error(errorOAuth);
+
+    const codigo = callback.searchParams.get('code');
+    if (codigo) {
+      const { error: errorIntercambio } = await cliente.auth.exchangeCodeForSession(codigo);
+      if (errorIntercambio) throw errorIntercambio;
+    } else {
+      const accessToken = fragmento.get('access_token');
+      const refreshToken = fragmento.get('refresh_token');
+      if (!accessToken || !refreshToken) {
+        throw new Error('Google no devolvió una sesión válida.');
+      }
+      const { error: errorSesion } = await cliente.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (errorSesion) throw errorSesion;
+    }
+
+    const { data: datosSesion, error: errorSesion } = await cliente.auth.getSession();
+    if (errorSesion) throw errorSesion;
+    if (!datosSesion.session) throw new Error('No se pudo iniciar la sesión con Google.');
+
+    await servicioAlmacenamiento.eliminarDato(CLAVES_ALMACENAMIENTO.sesionBloqueada);
+    const perfil = await obtenerPerfil(cliente, datosSesion.session.user.id);
+    return construirUsuario(
+      datosSesion.session.user.id,
+      datosSesion.session.user.email ?? '',
+      perfil,
+    );
   },
 
   async obtenerUsuarioActual(): Promise<Usuario | null> {
