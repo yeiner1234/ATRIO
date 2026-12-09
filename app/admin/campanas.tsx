@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FormularioCampana } from '@/components/admin/FormularioCampana';
 import { AccionesAdmin, NavegacionAdmin } from '@/components/admin/NavegacionAdmin';
@@ -11,6 +11,7 @@ import { ESPACIO, MEDIDAS, RADIO, TIPOGRAFIA } from '@/constants/theme';
 import { useAdminCampanas } from '@/hooks/useAdminCampanas';
 import { useCategorias } from '@/hooks/useCategorias';
 import { useTema } from '@/hooks/useTema';
+import { servicioCampana } from '@/services/servicioCampana';
 import type { CampanaAdmin } from '@/types';
 import { confirmarAccion } from '@/utils/confirmar';
 
@@ -23,6 +24,8 @@ export default function PantallaCampanasAdmin() {
   const { campanas, cargando, error, guardando, guardar, alternarActiva, eliminar } = useAdminCampanas();
   const [formulario, setFormulario] = useState<EstadoFormulario>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // id de la campaña que se está enviando por correo
+  const [enviando, setEnviando] = useState<string | null>(null);
 
   const editando = formulario && formulario !== 'nueva' ? formulario : undefined;
   const nombreCategoria = (id: string) => categorias.find((c) => c.id === id)?.nombre ?? id;
@@ -36,6 +39,29 @@ export default function PantallaCampanasAdmin() {
       if (editando?.id === campana.id) setFormulario(null);
     } catch (err) {
       setAviso(err instanceof Error ? err.message : 'No se pudo eliminar la campaña.');
+    }
+  };
+
+  const enviarPorCorreo = async (campana: CampanaAdmin) => {
+    setAviso(null);
+    const confirmado = await confirmarAccion(
+      'Enviar por correo',
+      `Se enviará «${campana.titulo}» a los clientes que aceptaron correos promocionales.`,
+      'Enviar',
+    );
+    if (!confirmado) return;
+    setEnviando(campana.id);
+    try {
+      const enviados = await servicioCampana.enviarPorCorreo(campana.id);
+      setAviso(
+        enviados === 0
+          ? 'Ningún cliente tiene activados los correos promocionales.'
+          : `Campaña enviada a ${enviados} ${enviados === 1 ? 'cliente' : 'clientes'}.`,
+      );
+    } catch (err) {
+      setAviso(err instanceof Error ? err.message : 'No se pudo enviar la campaña.');
+    } finally {
+      setEnviando(null);
     }
   };
 
@@ -135,6 +161,20 @@ export default function PantallaCampanasAdmin() {
                 {campana.activa ? 'ACTIVA' : 'INACTIVA'}
               </Text>
             </View>
+            <Pressable
+              onPress={() => enviarPorCorreo(campana)}
+              disabled={enviando !== null}
+              hitSlop={8}
+              style={styles.accion}
+              accessibilityRole="button"
+              accessibilityLabel={`Enviar ${campana.titulo} por correo`}
+            >
+              {enviando === campana.id ? (
+                <ActivityIndicator size="small" color={colores.tinta} />
+              ) : (
+                <Ionicons name="mail-outline" size={18} color={enviando ? colores.tinta40 : colores.tinta} />
+              )}
+            </Pressable>
             <Pressable
               onPress={() => pedirEliminar(campana)}
               hitSlop={8}

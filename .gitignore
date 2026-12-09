@@ -49,3 +49,4 @@ supabase/.temp/
 # Carpetas nativas generadas por expo prebuild / run:android / run:ios
 /android/
 /ios/
+.mailmap

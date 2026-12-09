@@ -1,5 +1,6 @@
 {
   "expo": {
+    "icon": "./assets/images/icon.png",
     "name": "ATRIO",
     "slug": "atrio",
     "version": "1.0.0",
@@ -14,12 +15,20 @@
       "bundleIdentifier": "com.atrio.app"
     },
     "android": {
+
       "package": "com.atrio.app",
       "permissions": [
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "adaptiveIcon": {
+    "foregroundImage": "./assets/images/adaptive-icon.png",
+    "monochromeImage": "./assets/images/monochrome-icon.png",
+    "backgroundColor": "#12110F"
+  }
+
+      
     },
     "web": {
       "bundler": "metro",

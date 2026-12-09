@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BotonPrimario } from '@/components/common/BotonPrimario';
 import { ResumenCarrito } from '@/components/cart/ResumenCarrito';
@@ -46,7 +46,7 @@ export default function PantallaDetallePedido() {
   const { colores } = useTema();
   const styles = crearEstilos(colores);
   const { numero } = useLocalSearchParams<{ numero: string }>();
-  const { usuario } = useAuth();
+  const { usuario, listo: sesionLista } = useAuth();
   const esAdministrador = usuario?.rol === 'administrador';
 
   const [pedido, setPedido] = useState<Pedido | null>(null);
@@ -55,23 +55,51 @@ export default function PantallaDetallePedido() {
   const [error, setError] = useState<string | null>(null);
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
 
-  const cargarPedido = useCallback(() => {
+  const cargarPedido = useCallback(async () => {
     setCargando(true);
     setError(null);
-    Promise.all([servicioPedidos.obtenerPedido(numero), servicioPedidos.obtenerHistorial(numero)])
-      .then(([pedidoLeido, historialLeido]) => {
-        setPedido(pedidoLeido);
-        setHistorial(historialLeido);
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'No se pudo cargar el pedido.');
-      })
-      .finally(() => setCargando(false));
+    try {
+      // Al volver de la página de pago la sesión puede tardar en llegar a la base,
+      // así que si no aparece se reintenta antes de decir que no existe
+      for (let intento = 0; intento < 3; intento++) {
+        if (intento > 0) await new Promise((listo) => setTimeout(listo, 1500));
+        const [pedidoLeido, historialLeido] = await Promise.all([
+          servicioPedidos.obtenerPedido(numero),
+          servicioPedidos.obtenerHistorial(numero),
+        ]);
+        if (pedidoLeido) {
+          setPedido(pedidoLeido);
+          setHistorial(historialLeido);
+          return;
+        }
+      }
+      setPedido(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cargar el pedido.');
+    } finally {
+      setCargando(false);
+    }
   }, [numero]);
 
+  // Espera a que la sesión esté restaurada para que la base reconozca al cliente
   useEffect(() => {
-    cargarPedido();
-  }, [cargarPedido]);
+    if (!sesionLista) return;
+    void cargarPedido();
+  }, [cargarPedido, sesionLista]);
+
+  // Al volver a la app desde la página de pago se relee en silencio para mostrar el pago confirmado
+  useEffect(() => {
+    const suscripcion = AppState.addEventListener('change', (estado) => {
+      if (estado !== 'active') return;
+      Promise.all([servicioPedidos.obtenerPedido(numero), servicioPedidos.obtenerHistorial(numero)])
+        .then(([pedidoLeido, historialLeido]) => {
+          if (pedidoLeido) setPedido(pedidoLeido);
+          setHistorial(historialLeido);
+        })
+        .catch(() => undefined);
+    });
+    return () => suscripcion.remove();
+  }, [numero]);
 
   if (cargando) {
     return (

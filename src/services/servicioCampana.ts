@@ -115,6 +115,18 @@ export const servicioCampana = {
     return mapearFilaAdmin(data as FilaCampanaAdmin);
   },
 
+  /** Envía la campaña por correo a los clientes que aceptaron promociones. */
+  async enviarPorCorreo(id: string): Promise<number> {
+    const { data, error } = await requerirSupabase().functions.invoke('enviar-campana', {
+      body: { campanaId: id },
+    });
+    if (error) {
+      const detalle = await error.context?.json?.().catch(() => null);
+      throw new Error(detalle?.error ?? 'No se pudo enviar la campaña.');
+    }
+    return Number(data?.enviados ?? 0);
+  },
+
   async eliminar(id: string): Promise<void> {
     const { error } = await requerirSupabase().from('campanas').delete().eq('id', id);
     if (error) throw new Error(`No se pudo eliminar la campaña: ${error.message}`);

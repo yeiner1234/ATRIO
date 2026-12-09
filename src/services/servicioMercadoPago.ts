@@ -114,21 +114,33 @@ export const servicioMercadoPago = {
 
   // Abre la página de Mercado Pago y al volver revisa si el pedido se pagó
   async pagarConMercadoPago(numero: string): Promise<void> {
-    const urlRetorno = Linking.createURL('confirmacion');
+    // El retorno abre el detalle del pedido, así la app siempre muestra el pedido correcto
+    const urlRetorno = Linking.createURL(`pedido/${numero}`);
     const { data, error } = await requerirSupabase().functions.invoke('crear-pago', {
       body: { numero, metodo: 'mercado_pago', urlRetorno },
     });
     if (data?.aprobado) return;
     if (error || !data?.urlPago) throw new Error('No se pudo abrir Mercado Pago.');
 
-    await WebBrowser.openAuthSessionAsync(data.urlPago, urlRetorno);
+    const resultado = await WebBrowser.openAuthSessionAsync(data.urlPago, urlRetorno);
+    // Mercado Pago agrega el estado del pago a la dirección de retorno
+    const parametros = resultado.type === 'success' ? Linking.parse(resultado.url).queryParams : null;
+    const estadoRetorno = parametros?.collection_status ?? parametros?.status;
+    const pagoIniciado = estadoRetorno === 'approved' || estadoRetorno === 'pending' || estadoRetorno === 'in_process';
 
-    // Al volver de la página solo se revisa si el pago quedó aprobado
-    const { data: revision, error: errorRevision } = await requerirSupabase().functions.invoke('crear-pago', {
-      body: { numero, metodo: 'mercado_pago', revisar: true },
-    });
-    if (errorRevision) throw new Error('No se pudo revisar el pago en Mercado Pago.');
+    // Mercado Pago tarda unos segundos en listar un pago recién hecho, así que se revisa varias veces
+    for (let intento = 0; intento < (pagoIniciado ? 4 : 1); intento++) {
+      if (intento > 0) await new Promise((listo) => setTimeout(listo, 2500));
+      const { data: revision, error: errorRevision } = await requerirSupabase().functions.invoke('crear-pago', {
+        body: { numero, metodo: 'mercado_pago', revisar: true },
+      });
+      if (revision?.aprobado) return;
+      if (errorRevision && !pagoIniciado) throw new Error('No se pudo revisar el pago en Mercado Pago.');
+    }
+
+    // Si Mercado Pago dijo que pagó, el pedido queda pendiente y el webhook lo confirma
+    if (pagoIniciado) throw new Error('Tu pago se está confirmando. Revisa tu pedido en unos minutos.');
     // Se cerró la página sin pagar; si paga después, el webhook deja ese pago por reembolsar
-    if (!revision?.aprobado) throw new PagoRechazado('El pago en Mercado Pago no se completó.');
+    throw new PagoRechazado('El pago en Mercado Pago no se completó.');
   },
 };

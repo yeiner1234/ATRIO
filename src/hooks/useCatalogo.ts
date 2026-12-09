@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { servicioProductos, type OpcionesPaginaCatalogo } from '@/services/servicioProductos';
+import {
+  servicioProductos,
+  type OpcionesPaginaCatalogo,
+  type PaginaCatalogo,
+} from '@/services/servicioProductos';
 import type { Producto } from '@/types';
 
 export type OrdenCatalogo = 'novedad' | 'precio' | 'popularidad';
@@ -21,6 +25,20 @@ const FILTROS_INICIALES: FiltrosCatalogo = {
 // Espera antes de consultar mientras se escribe en el buscador: ahora cada
 // búsqueda es una consulta a Supabase, no un filtro en memoria.
 const RETRASO_BUSQUEDA_MS = 300;
+
+// Primera página de cada combinación de filtros ya consultada. Volver a un
+// filtro usado se muestra al instante y luego se actualiza en segundo plano.
+const paginasGuardadas = new Map<string, PaginaCatalogo>();
+const MAXIMO_GUARDADAS = 30;
+
+function guardarPagina(clave: string, pagina: PaginaCatalogo) {
+  paginasGuardadas.delete(clave);
+  paginasGuardadas.set(clave, pagina);
+  if (paginasGuardadas.size > MAXIMO_GUARDADAS) {
+    const masAntigua = paginasGuardadas.keys().next().value;
+    if (masAntigua !== undefined) paginasGuardadas.delete(masAntigua);
+  }
+}
 
 interface OpcionesUseCatalogo {
   categoriaInicial?: string;
@@ -69,12 +87,22 @@ export function useCatalogo({ categoriaInicial = 'todo' }: OpcionesUseCatalogo =
   useEffect(() => {
     generacionRef.current += 1;
     const generacion = generacionRef.current;
-    setCargando(true);
+    const clave = JSON.stringify(opciones);
+    const guardada = paginasGuardadas.get(clave);
+    if (guardada) {
+      setProductos(guardada.productos);
+      setHayMas(guardada.hayMas);
+      setTotal(guardada.total);
+      setPagina(1);
+    }
+    // Con una página guardada no se muestra carga: solo se actualiza al llegar
+    setCargando(!guardada);
     setCargandoMas(false);
     setError(null);
     servicioProductos
       .obtenerPaginaCatalogo({ ...opciones, pagina: 1 })
       .then((resultado) => {
+        guardarPagina(clave, resultado);
         if (generacion !== generacionRef.current) return;
         setProductos(resultado.productos);
         setHayMas(resultado.hayMas);
@@ -82,7 +110,8 @@ export function useCatalogo({ categoriaInicial = 'todo' }: OpcionesUseCatalogo =
         setPagina(1);
       })
       .catch((err) => {
-        if (generacion !== generacionRef.current) return;
+        // Si ya se muestra la página guardada, un fallo al actualizarla no la borra
+        if (generacion !== generacionRef.current || guardada) return;
         setError(err instanceof Error ? err.message : 'No se pudieron cargar los productos.');
         setProductos([]);
         setHayMas(false);

@@ -119,62 +119,71 @@ export default function PantallaCatalogo() {
         </Text>
       </View>
 
-      <FlatList
-        // FlatList no permite cambiar numColumns sin volver a montarse.
-        key={columnas}
-        data={productosVisibles}
-        keyExtractor={(item) => item.id}
-        numColumns={columnas}
-        columnWrapperStyle={styles.filaRejilla}
-        contentContainerStyle={styles.rejilla}
-        showsVerticalScrollIndicator={false}
-        onEndReached={() => hayMas && cargarMas()}
-        onEndReachedThreshold={0.4}
-        renderItem={({ item }) => (
-          <View style={[styles.celda, { width: anchoCelda }]}>
-            <TarjetaProducto
-              producto={item}
-              mostrarEtiquetas
-              alPresionar={() => router.push(`/producto/${item.id}`)}
-              esFavorito={esFavorito(item.id)}
-              alAlternarFavorito={() => alternarFavorito(item.id)}
-            />
+      <View style={styles.contenedorLista}>
+        <FlatList
+          // FlatList no permite cambiar numColumns sin volver a montarse.
+          key={columnas}
+          // Mientras llegan los nuevos resultados, los anteriores se atenúan
+          style={cargando && productosVisibles.length > 0 ? styles.listaActualizando : undefined}
+          data={productosVisibles}
+          keyExtractor={(item) => item.id}
+          numColumns={columnas}
+          columnWrapperStyle={styles.filaRejilla}
+          contentContainerStyle={styles.rejilla}
+          showsVerticalScrollIndicator={false}
+          onEndReached={() => hayMas && cargarMas()}
+          onEndReachedThreshold={0.4}
+          renderItem={({ item }) => (
+            <View style={[styles.celda, { width: anchoCelda }]}>
+              <TarjetaProducto
+                producto={item}
+                mostrarEtiquetas
+                alPresionar={() => router.push(`/producto/${item.id}`)}
+                esFavorito={esFavorito(item.id)}
+                alAlternarFavorito={() => alternarFavorito(item.id)}
+              />
+            </View>
+          )}
+          ListFooterComponent={
+            cargandoMas ? (
+              <View style={styles.pieCargando}>
+                <ActivityIndicator color={colores.textoSecundario} size="small" />
+              </View>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            cargando ? (
+              <View style={styles.cargandoLista}>
+                <ActivityIndicator color={colores.tinta} />
+              </View>
+            ) : error ? (
+              <EstadoVacio
+                icono="alert-circle-outline"
+                titulo="No se pudo cargar"
+                descripcion={error}
+                textoBoton="REINTENTAR"
+                alPresionarBoton={recargar}
+              />
+            ) : (
+              <EstadoVacio
+                titulo={`Sin resultados para «${terminoBusqueda.trim() || nombreCategoriaActiva.toLowerCase()}»`}
+                descripcion="Prueba con otra categoría o cambia los filtros."
+                textoBoton="VER TODO"
+                alPresionarBoton={() => {
+                  setTerminoBusqueda('');
+                  setCategoriaActiva('todo');
+                  reiniciarFiltros();
+                }}
+              />
+            )
+          }
+        />
+        {cargando && productosVisibles.length > 0 ? (
+          <View style={styles.capaCargando} pointerEvents="none">
+            <ActivityIndicator color={colores.tinta} />
           </View>
-        )}
-        ListFooterComponent={
-          cargandoMas ? (
-            <View style={styles.pieCargando}>
-              <ActivityIndicator color={colores.textoSecundario} size="small" />
-            </View>
-          ) : undefined
-        }
-        ListEmptyComponent={
-          cargando ? (
-            <View style={styles.cargandoLista}>
-              <ActivityIndicator color={colores.tinta} />
-            </View>
-          ) : error ? (
-            <EstadoVacio
-              icono="alert-circle-outline"
-              titulo="No se pudo cargar"
-              descripcion={error}
-              textoBoton="REINTENTAR"
-              alPresionarBoton={recargar}
-            />
-          ) : (
-            <EstadoVacio
-              titulo={`Sin resultados para «${terminoBusqueda.trim() || nombreCategoriaActiva.toLowerCase()}»`}
-              descripcion="Prueba con otra categoría o cambia los filtros."
-              textoBoton="VER TODO"
-              alPresionarBoton={() => {
-                setTerminoBusqueda('');
-                setCategoriaActiva('todo');
-                reiniciarFiltros();
-              }}
-            />
-          )
-        }
-      />
+        ) : null}
+      </View>
 
       <PanelFiltros
         visible={panelVisible}
@@ -220,6 +229,15 @@ const styles = StyleSheet.create({
   },
   filaRejilla: { gap: MEDIDAS.gapTarjetas },
   celda: { marginBottom: MEDIDAS.gapTarjetas },
+  contenedorLista: { flex: 1 },
+  listaActualizando: { opacity: 0.35 },
+  capaCargando: {
+    position: 'absolute',
+    top: ESPACIO.enorme,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
   pieCargando: { paddingVertical: ESPACIO.base, alignItems: 'center' },
   cargandoLista: {
     flexGrow: 1,

@@ -57,6 +57,7 @@ Escanea el código QR con Expo Go o abre el proyecto en un emulador.
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | `agente-atrio` (asistente Luna) |
 | `MP_ACCESS_TOKEN`, `MP_ACCESS_TOKEN_YAPE` | `crear-pago` y `webhook-mercadopago` |
 | `MP_WEBHOOK_SECRET` | `webhook-mercadopago` (verifica la firma de Mercado Pago) |
+| `RESEND_API_KEY`, `CORREO_REMITENTE` (opcional) | `enviar-campana` (correos promocionales con Resend) |
 
 ## Inicio de sesión con Google
 
